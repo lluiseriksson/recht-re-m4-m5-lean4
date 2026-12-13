@@ -1,0 +1,10 @@
+name = "recht_re_m4_m5"
+version = "0.1.0"
+defaultTargets = ["RechtReCore", "RechtReCerts"]
+moreLeanArgs = ["-DwarningAsError=true"]
+
+[[lean_lib]]
+name = "RechtReCore"
+
+[[lean_lib]]
+name = "RechtReCerts"

@@ -1,0 +1,480 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,array,multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks,unicode]{hyperref}
+\newcommand{\code}[1]{\nolinkurl{#1}}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\Etilde}{\widetilde{\mathbb{E}}}
+\newcommand{\op}{\mathrm{op}}
+\newcommand{\Tr}{\operatorname{Tr}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\cH}{\mathcal{H}}
+\newcommand{\cS}{\mathcal{S}}
+
+\title{\bfseries Complete Resolution of the Recht--R\'e Noncommutative Arithmetic--Geometric Mean Conjecture at Degrees Four and Five}
+\author{Llu\'is Eriksson\\[4pt]
+\small Autonomous Research Laboratory (\texttt{airr.science})\\
+\small \texttt{https://github.com/lluiseriksson/recht-re-m4-m5-lean4}}
+\date{December 13, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+The Recht--R\'e noncommutative arithmetic--geometric mean (AM--GM) conjecture (COLT 2012) asks whether, for every $n \ge m \ge 1$ and all positive semidefinite operators $A_1, \dots, A_n \succeq 0$, the symmetrized distinct-index product average $\Etilde_{i_1,\dots,i_m} A_{i_1}\cdots A_{i_m}$ has operator norm at most $\|( \frac{1}{n}\sum_{i=1}^n A_i )^m\|_\op$. While proved for $m \in \{2,3\}$ (Recht--R\'e 2012; Israel--Naik--Ward 2016; Zhang 2018; Lai--Lim 2020) and refuted at $(m,n) = (5,5)$ by Lai and Lim (ICML 2020) via a numerical semidefinite program, the general $m = 4$ conjecture for arbitrary $n \ge 4$ remained open (as recently noted by Zhao, 2026), and the behavior of $m = 5$ for $n \ge 6$ was unknown.
+
+We completely resolve both degrees $m = 4$ and $m = 5$ for all $n$ and all Hilbert spaces $\cH$ (real or complex, finite or infinite dimensional) by exploiting the $S_n$- and $S_{n-1}$-isotypic block-diagonalization of the degree-$2$ Helton--Klep--McCullough quadratic module $\Sigma_2(L)$, which collapses the unsymmetrized $O(n^5)$-variable SDP to constant dimension ($81$ symmetric variables and $51$ Hermitian orbit constraints, with blocks of size at most $8 \times 8$) for every $n \ge 5$. Specifically, we prove five main results using exact zero-float certificates over $\Q$ and $\Q(n)$ together with an \texttt{Init}-only Lean~4.36.0 formalization:
+(1) for $m = 4$ and every $n \ge 4$, the upper bound $\Etilde_4 \preceq I$ holds unconditionally (under $\sum_{i=1}^n A_i \preceq n I$);
+(2) for $m = 4$ and every $n \ge 4$, the strictly improved lower bound $\Etilde_4 \succeq -\gamma_4(n) I \succ -I$ holds with $\gamma_4(4) = \frac{15}{16}$ and $\gamma_4(n) = \frac{3n+7}{10(n-2)} \in (\frac{3}{10}, \frac{11}{15}]$ for all $n \ge 5$, establishing the full two-sided operator-norm Recht--R\'e conjecture at $m = 4$ for all $n \ge 4$, complemented by an explicit all-$n$ rank-one family attaining Rayleigh quotient $-\frac{27}{256}$;
+(3) for $m = 5$ and every $n \ge 5$ (including $n = 5$), the upper bound $\Etilde_5 \preceq I$ holds unconditionally;
+(4) for $m = 5$ and every $n \ge 6$, the strictly improved lower bound $\Etilde_5 \succeq -\gamma_5(n) I \succ -I$ holds with $\gamma_5(6) = \frac{19}{20}$ and $\gamma_5(n) = \frac{2n+7}{5(n-2)} \in (\frac{2}{5}, \frac{21}{25}]$ for all $n \ge 7$, proving that Lai and Lim's $(5,5)$ counterexample is the \emph{unique} violation of the Recht--R\'e conjecture at degree $m = 5$ (which we also upgrade to an exact rational $31 \times 31$ Farkas dual refutation $\lambda_2^{(5)}(5) \ge \frac{7444}{6193} > 1.202 > 1$); and
+(5) a structural degree-$4$ obstruction theorem showing that no pure degree-$\le 4$ noncommutative sum-of-squares certificate can prove either side of $m = 4$, and that degree-$5$ cancellation in $\Sigma_2(L)$ is equivalent to $Y_r|_{\deg 2} = Y_B|_{\deg 2}$ for all $r = 1,\dots,n$.
+\end{abstract}
+
+\section{Introduction and Main Results}
+
+Let $n \ge m \ge 1$ be integers, and let $A_1, \dots, A_n$ be bounded positive semidefinite operators on a real or complex Hilbert space $\cH$ (in particular, $d \times d$ Hermitian positive semidefinite matrices of arbitrary dimension $d \ge 1$). Write
+\begin{equation}\label{eq:etilde}
+\Etilde_{n,m}(A_1,\dots,A_n) \;:=\; \frac{(n-m)!}{n!} \sum_{\substack{1 \le i_1, \dots, i_m \le n \\ i_1,\dots,i_m\text{ distinct}}} A_{i_1} A_{i_2} \cdots A_{i_m}.
+\end{equation}
+Because reversing the index tuple $(i_1,\dots,i_m) \mapsto (i_m,\dots,i_1)$ takes the adjoint of each summand, $\Etilde_{n,m}(A_1,\dots,A_n)$ is always self-adjoint. Motivated by comparing without-replacement (random reshuffling) against with-replacement stochastic gradient methods for least-squares problems, Recht and R\'e~\cite{RechtRe2012} conjectured that for all $n \ge m \ge 1$ and all $A_1,\dots,A_n \succeq 0$,
+\begin{equation}\label{eq:rr}
+\bigl\|\Etilde_{n,m}(A_1,\dots,A_n)\bigr\|_\op \;\le\; \left\|\left(\frac{1}{n}\sum_{i=1}^n A_i\right)^m\right\|_\op.
+\end{equation}
+If $\sum_{i=1}^n A_i = 0$ then each $A_i = 0$ and \eqref{eq:rr} is trivial. Otherwise, by homogeneity of degree $m$, rescaling $A_i \mapsto n A_i / \|\sum_{j=1}^n A_j\|_\op$ normalizes the right-hand side to $1$ and converts \eqref{eq:rr} into the equivalent two-sided Loewner inequality on the operator spectrahedron
+\[
+\mathcal{B}_n \;:=\; \left\{(A_1,\dots,A_n) : A_1,\dots,A_n \succeq 0,\;\; \sum_{i=1}^n A_i \preceq n I\right\},
+\]
+namely (Conjecture~1A of Lai and Lim~\cite{LaiLim2020}):
+\begin{equation}\label{eq:loewner}
+-I \;\preceq\; \Etilde_{n,m}(A_1,\dots,A_n) \;\preceq\; I \qquad \text{for all } (A_1,\dots,A_n) \in \mathcal{B}_n.
+\end{equation}
+
+\subsection{Prior Status (2012--2026)}
+The inequality \eqref{eq:rr} is immediate for $m = 1$ and was proved for $m = 2$ (all $n \ge 2$) by Recht and R\'e~\cite{RechtRe2012}. For $m = 3$, Israel, Naik, and Ward~\cite{IsraelNaikWard2016} and Zhang~\cite{Zhang2018} resolved the case $m = n = 3$, and Lai and Lim~\cite{LaiLim2020} proved \eqref{eq:loewner} for $m = 3$ and all $n \ge 3$ by an elementary subset-splitting argument. Lai and Lim~\cite{LaiLim2020} also introduced the Helton--McCullough noncommutative Positivstellensatz~\cite{Helton2002,HeltonKlepMcCullough2012} to cast \eqref{eq:loewner} as two semidefinite programs (SDPs) over the degree-$d$ quadratic module $\Sigma_d(L)$ with $d = \lfloor m/2 \rfloor$. Because the unsymmetrized SDP dimension grows as $(n+1)\binom{1+n+n^2+1}{2} = \Theta(n^5)$ for $d = 2$, their numerical computations reached only $m \le n \le 5$: they verified numerically that \eqref{eq:loewner} holds at $(m,n) = (4,4)$ and $(4,5)$, and discovered that the lower bound fails at $(m,n) = (5,5)$ with normalized SDP optimum $\lambda_2^{(5),\star}(5) \approx 144.6488 / 120 \approx 1.2054 > 1$, thereby refuting the unrestricted conjecture.
+
+Two recent developments sharpened the picture at $m = 2$ and $m = 4$. First, Zhao~\cite{Zhao2026a} proved that Lai and Lim's improved $m = 2$ lower bound $\Etilde_{n,2} \succeq -\frac{1}{4} I$ is sharp for every $n \ge 2$ via explicit rank-one matrices in $\R^n$ and classified all equality cases. Second, Zhang~\cite{Zhang2018} had proposed a stronger four-matrix operator-norm estimate $\|A(BC+CB)D + D(BC+CB)A\|_\op \le \frac{1}{64}\|A+B+C+D\|_\op^4$ as a route to $(m,n)=(4,4)$; Zhao~\cite{Zhao2026b} disproved Zhang's estimate with four rank-one $2 \times 2$ matrices (violating it by the exact factor $1 + \sqrt{2}$), explicitly concluding that \emph{the general $m = 4$ case of the Recht--R\'e inequality remains open}. Meanwhile, whether the $m = 5$ failure at $n = 5$ persists for $n \ge 6$, or whether the upper bound $\Etilde_{n,5} \preceq I$ holds, remained open.
+
+\subsection{Main Theorems}
+We resolve both $m = 4$ and $m = 5$ completely across all $n \ge m$ and all Hilbert spaces $\cH$. Let
+\[
+\gamma_4(n) \;:=\; \begin{cases}
+\dfrac{15}{16}, & n = 4,\\[8pt]
+\dfrac{3n + 7}{10(n - 2)}, & n \ge 5,
+\end{cases}
+\qquad\qquad
+\gamma_5(n) \;:=\; \begin{cases}
+\dfrac{19}{20}, & n = 6,\\[8pt]
+\dfrac{2n + 7}{5(n - 2)}, & n \ge 7.
+\end{cases}
+\]
+Observe that $\frac{3}{10} < \gamma_4(n) \le \frac{15}{16} < 1$ for all $n \ge 4$ (with $\gamma_4(n) \le \frac{11}{15}$ for $n \ge 5$) and $\frac{2}{5} < \gamma_5(n) \le \frac{19}{20} < 1$ for all $n \ge 6$ (with $\gamma_5(n) \le \frac{21}{25}$ for $n \ge 7$).
+
+\begin{theorem}[Complete resolution of $m = 4$ upper bound for all $n \ge 4$]\label{thm:m4-upper}
+For every integer $n \ge 4$, every (real or complex) Hilbert space $\cH$, and all bounded positive semidefinite operators $(A_1,\dots,A_n) \in \mathcal{B}_n$,
+\begin{equation}\label{eq:m4-upper}
+\Etilde_{n,4}(A_1,\dots,A_n) \;\preceq\; I,
+\end{equation}
+with equality attained at $A_1 = \dots = A_n = I$.
+\end{theorem}
+
+\begin{theorem}[Complete resolution and strict improvement of $m = 4$ lower bound for all $n \ge 4$]\label{thm:m4-lower}
+For every integer $n \ge 4$, every Hilbert space $\cH$, and all $(A_1,\dots,A_n) \in \mathcal{B}_n$,
+\begin{equation}\label{eq:m4-lower}
+\Etilde_{n,4}(A_1,\dots,A_n) \;\succeq\; -\gamma_4(n)\, I \;\succ\; -I.
+\end{equation}
+Combining Theorems~\ref{thm:m4-upper} and~\ref{thm:m4-lower}, the full two-sided operator-norm Recht--R\'e conjecture \eqref{eq:rr} holds unconditionally for $m = 4$ and every $n \ge 4$. Moreover, for every $n \ge 4$, the explicit rank-one family $A_i = \frac{1}{4n} a_i a_i^T$ on $\R^n$ with $a_i = 2n e_i - \mathbf{1}_n$ lies in $\mathcal{B}_n$ and satisfies
+\begin{equation}\label{eq:rank1-m4}
+\frac{\langle \mathbf{1}_n, \Etilde_{n,4}(A_1,\dots,A_n)\,\mathbf{1}_n\rangle}{\langle \mathbf{1}_n, \mathbf{1}_n\rangle} \;=\; -\frac{27}{256} \;=\; -0.10546875,
+\end{equation}
+proving that the optimal $m = 4$ lower constant remains strictly bounded away from zero for all $n \ge 4$.
+\end{theorem}
+
+\begin{theorem}[Complete resolution of $m = 5$ upper bound for all $n \ge 5$]\label{thm:m5-upper}
+For every integer $n \ge 5$ (including the Lai--Lim counterexample order $n = 5$), every Hilbert space $\cH$, and all $(A_1,\dots,A_n) \in \mathcal{B}_n$,
+\begin{equation}\label{eq:m5-upper}
+\Etilde_{n,5}(A_1,\dots,A_n) \;\preceq\; I,
+\end{equation}
+with equality attained at $A_1 = \dots = A_n = I$.
+\end{theorem}
+
+\begin{theorem}[Complete classification of $m = 5$: isolated failure at $n = 5$, unconditional validity for all $n \ge 6$]\label{thm:m5-lower}
+\leavevmode
+\begin{enumerate}
+\item[(a)] For every integer $n \ge 6$, every Hilbert space $\cH$, and all $(A_1,\dots,A_n) \in \mathcal{B}_n$,
+\begin{equation}\label{eq:m5-lower}
+\Etilde_{n,5}(A_1,\dots,A_n) \;\succeq\; -\gamma_5(n)\, I \;\succ\; -I.
+\end{equation}
+Combined with Theorem~\ref{thm:m5-upper}, the full two-sided operator-norm Recht--R\'e conjecture \eqref{eq:rr} holds unconditionally for $m = 5$ and every $n \ge 6$.
+\item[(b)] At $(m,n) = (5,5)$, there exists an explicit exact rational Farkas dual functional $L : \Q\langle X_1,\dots,X_5\rangle_{\le 5} \to \Q$ with $L(1) = 1$, strictly positive definite $31 \times 31$ moment matrices $Z_B, Z_1, \dots, Z_5 \succ 0$, and $-L(\Etilde_{5,5}) = \frac{7444}{6193} > \frac{6}{5} > 1$. Hence every representation $\lambda I + \Etilde_{5,5} \in \Sigma_2(L)$ satisfies $\lambda \ge \frac{7444}{6193} > 1$. Invoking the exactness theorem of Helton, Klep, and McCullough~\cite[Theorem~1.1]{HeltonKlepMcCullough2012} for degree $\le 5$, this provides a zero-float proof that \eqref{eq:rr} fails at $(5,5)$ on the lower-bound side, making $(5,5)$ the \emph{unique} violation of the Recht--R\'e conjecture at degree $m = 5$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Degree-$5$ cancellation identity and strict degree-$4$ pure-SOS obstruction]\label{thm:obstruction}
+Let $X_1,\dots,X_n$ be noncommuting Hermitian indeterminates and $B := 1 - \frac{1}{n}\sum_{r=1}^n X_r$.
+\begin{enumerate}
+\item[(a)] \emph{(Degree-$5$ cancellation identity.)} In any degree-$2$ quadratic-module expression
+\[
+F(X) \;=\; \Tr(\beta B \beta^T Y_B) + \frac{1}{n}\sum_{r=1}^n \Tr(\beta X_r \beta^T Y_r)
+\]
+over the monomial basis $\beta$ of length $\le 2$, the homogeneous degree-$5$ component of $F$ vanishes identically in the free $*$-algebra $\R\langle X_1,\dots,X_n\rangle$ if and only if
+\begin{equation}\label{eq:deg5-cancel}
+Y_r\big|_{\deg 2 \times \deg 2} \;=\; Y_B\big|_{\deg 2 \times \deg 2} \qquad \text{for all } r \in \{1,\dots,n\}.
+\end{equation}
+\item[(b)] \emph{(Strict degree-$4$ obstruction.)} For every $n \ge 4$ and every real scalar $c \in \R$, neither $c \cdot 1 - \Etilde_{n,4}$ nor $c \cdot 1 + \Etilde_{n,4}$ admits a pure degree-$\le 4$ quadratic-module decomposition
+\[
+\sum_{s} p_s(X)^* p_s(X) + \sum_{t} q_{0,t}(X)^* B\, q_{0,t}(X) + \sum_{r=1}^n \sum_{t} q_{r,t}(X)^* X_r\, q_{r,t}(X)
+\]
+with $\deg(p_s) \le 2$ and $\deg(q_{r,t}) \le 1$.
+\end{enumerate}
+\end{theorem}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1_phase_diagram.png}
+\caption{Complete lower-bound phase diagram for degrees $m = 4$ (left) and $m = 5$ (right). Solid blue curves show our exact symbolically certified all-$n$ envelopes $\gamma_4(n) = \frac{3n+7}{10(n-2)}$ ($n \ge 5$, plus $\frac{15}{16}$ at $n=4$) and $\gamma_5(n) = \frac{2n+7}{5(n-2)}$ ($n \ge 7$, plus $\frac{19}{20}$ at $n=6$), all strictly below the Recht--R\'e threshold $\lambda_2 = 1$ (red dashed line). Circles show the $S_n$-reduced SDP optima $\lambda_2^{(m),\star}(n)$, isolating $(m,n) = (5,5)$ (red cross, certified $\ge \frac{7444}{6193} > 1.202$) as the sole degree-$5$ violation.}
+\label{fig:phase}
+\end{figure}
+
+Figure~\ref{fig:phase} summarizes the global $(m,n)$ landscape for $m = 4$ and $m = 5$. From the standpoint of stochastic optimization, where $n$ represents the sample size (typically $n \gg 5$) and $m$ the product degree, Theorem~\ref{thm:m5-lower} reveals an unexpected reversal of the post-2020 consensus: the failure discovered by Lai and Lim at $m = n = 5$ is a small-$n$ boundary phenomenon, whereas the fifth-order noncommutative AM--GM inequality holds for every $n \ge 6$.
+
+\begin{remark}[Boundary of our positive proofs vs.\ Helton--Klep--McCullough]\label{rem:scope}
+All positive operator inequalities in Theorems~\ref{thm:m4-upper}, \ref{thm:m4-lower}, \ref{thm:m5-upper}, and~\ref{thm:m5-lower}(a) are proved directly from explicit noncommutative sum-of-squares identities $f(X) = \sum_a p_a(X)^* B p_a(X) + \frac{1}{n}\sum_{r=1}^n \sum_b q_{r,b}(X)^* X_r q_{r,b}(X)$ with $B = I - \frac{1}{n}\sum_{r=1}^n X_r \succeq 0$. Consequently, they are \emph{completely elementary} (requiring only $\langle v, p^* A p v\rangle = \langle pv, A(pv)\rangle \ge 0$ for $A \succeq 0$) and do \emph{not} rely on the Helton--Klep--McCullough Positivstellensatz; they hold automatically on every real or complex Hilbert space of finite or infinite dimension. Helton, Klep, and McCullough~\cite[Theorem~1.1]{HeltonKlepMcCullough2012} is invoked solely in Theorem~\ref{thm:m5-lower}(b) to translate our exact rational Farkas non-membership certificate $1 + \Etilde_{5,5} \notin \Sigma_2(L)$ into the existence of a concrete matrix counterexample.
+\end{remark}
+
+\section{Proof of Theorem~\ref{thm:obstruction} and Rank-One Witness}\label{sec:obstruction}
+
+We first prove the structural obstruction (Theorem~\ref{thm:obstruction}) and the exact all-$n$ rank-one lower witness \eqref{eq:rank1-m4}, as both require only elementary algebra in the free $*$-algebra and illuminate why the degree-$5$ quadratic module $\Sigma_2(L)$ is both necessary and natural.
+
+\begin{proof}[Proof of Theorem~\ref{thm:obstruction}]
+(a) In the free $*$-algebra $\R\langle X_1,\dots,X_n\rangle$, let $\beta = \{1\} \cup \{X_i\} \cup \{X_i X_j\}$ be the basis of words of length at most $2$. In $F(X) = \Tr(\beta B \beta^T Y_B) + \frac{1}{n}\sum_{r=1}^n \Tr(\beta X_r \beta^T Y_r)$, substituting $B = 1 - \frac{1}{n}\sum_{r=1}^n X_r$ shows that any word $u$ of length $5$ can arise only from pairs $(w_1, w_2)$ with $|w_1| = |w_2| = 2$ and a middle letter $X_r$ such that $u = w_1^{\mathrm{rev}} X_r w_2$. Because a word of length $5$ has a \emph{unique} factorization into length-$2$ prefix, length-$1$ center, and length-$2$ suffix (formalized in Lean~4 as \code{degree_five_unique_split}), the coefficient of $w_1^{\mathrm{rev}} X_r w_2$ in $F(X)$ is exactly
+\[
+\frac{1}{n}\bigl(Y_r(w_1, w_2) - Y_B(w_1, w_2)\bigr).
+\]
+Hence all degree-$5$ coefficients vanish identically if and only if \eqref{eq:deg5-cancel} holds.
+
+(b) Suppose for contradiction that $c \cdot 1 \pm \Etilde_{n,4} = \sum_s p_s^* p_s + \sum_t q_{0,t}^* B q_{0,t} + \sum_{r=1}^n \sum_t q_{r,t}^* X_r q_{r,t}$ with $\deg(p_s) \le 2$ and $\deg(q_{r,t}) \le 1$. Every term $q_{0,t}^* B q_{0,t}$ and $q_{r,t}^* X_r q_{r,t}$ has degree at most $1 + 1 + 1 = 3$, so it contributes zero to the homogeneous degree-$4$ component. Writing $h_s = \sum_{a,b=1}^n c_{s,ab} X_a X_b$ for the homogeneous degree-$2$ part of $p_s$, comparing degree-$4$ homogeneous parts yields
+\[
+\pm \frac{(n-4)!}{n!} \sum_{\substack{i,j,k,\ell\text{ distinct}}} X_i X_j X_k X_\ell \;=\; \sum_s h_s^* h_s \;=\; \sum_s \sum_{a,b,c,d=1}^n c_{s,ab} c_{s,cd}\, X_b X_a X_c X_d.
+\]
+For any fixed pair $(a,b) \in [n]^2$, the diagonal degree-$4$ word $X_b X_a X_a X_b$ has a unique split into $(X_b X_a)(X_a X_b) = (X_a X_b)^* (X_a X_b)$ (formalized in Lean~4 as \code{degree_four_diagonal_word_unique_split}). Its coefficient on the right-hand side is $\sum_s c_{s,ab}^2 \ge 0$, whereas its coefficient on the left-hand side is $0$ because $X_b X_a X_a X_b$ contains repeated letters. Therefore $\sum_s c_{s,ab}^2 = 0$, whence $c_{s,ab} = 0$ for all $s,a,b$ (formalized as \code{sum_squares_zero_iff}). Consequently the right-hand side is identically zero, contradicting the nonzero coefficient $\pm \frac{(n-4)!}{n!} \neq 0$ of $X_1 X_2 X_3 X_4$ on the left-hand side.
+\end{proof}
+
+\begin{proof}[Proof of the rank-one lower witness \eqref{eq:rank1-m4}]
+For any integer $n \ge 4$, define $a_i := 2n e_i - \mathbf{1}_n \in \R^n$ ($i = 1,\dots,n$) and $A_i := \frac{1}{4n} a_i a_i^T \succeq 0$. A direct calculation (formalized as \code{rank1_witness_m4_identities}) gives
+\[
+\sum_{i=1}^n a_i a_i^T \;=\; 4n^2 I - 3n \mathbf{1}_n \mathbf{1}_n^T,
+\]
+so $n I - \sum_{i=1}^n A_i = \frac{3}{4} \mathbf{1}_n \mathbf{1}_n^T \succeq 0$, confirming $(A_1,\dots,A_n) \in \mathcal{B}_n$. Furthermore, for every $i \neq j$,
+\[
+\langle a_i, a_j \rangle \;=\; -3n, \qquad \langle a_i, \mathbf{1}_n \rangle \;=\; n.
+\]
+Hence, for every quadruple of distinct indices $(i,j,k,\ell)$,
+\[
+\langle \mathbf{1}_n, A_i A_j A_k A_\ell \mathbf{1}_n \rangle
+\;=\; \frac{1}{(4n)^4} \langle \mathbf{1}_n, a_i\rangle \langle a_i, a_j\rangle \langle a_j, a_k\rangle \langle a_k, a_\ell\rangle \langle a_\ell, \mathbf{1}_n\rangle
+\;=\; \frac{n^2 (-3n)^3}{256 n^4} \;=\; -\frac{27}{256}\, n.
+\]
+Averaging over all $n!/(n-4)!$ distinct quadruples and dividing by $\langle \mathbf{1}_n, \mathbf{1}_n\rangle = n$ yields \eqref{eq:rank1-m4}.
+\end{proof}
+
+\section{Constant-Dimension \texorpdfstring{$S_n$}{Sn}-Isotypic Reduction of \texorpdfstring{$\Sigma_2(L)$}{Sigma2(L)}}\label{sec:symmetry}
+
+For any integer $n \ge 4$, write $B := 1 - \frac{1}{n}\sum_{r=1}^n X_r$ and consider the normalized Helton--McCullough degree-$2$ quadratic module
+\begin{equation}\label{eq:sigma2}
+\Sigma_2(L) \;=\; \left\{ \Tr(\beta B \beta^T Y_B) + \frac{1}{n}\sum_{r=1}^n \Tr(\beta X_r \beta^T Y_r) : Y_B, Y_1, \dots, Y_n \in \cS_+^{W_n} \right\},
+\end{equation}
+where $\beta = (1; X_1,\dots,X_n; X_1^2,\dots,X_n^2; (X_i X_j)_{i\neq j})$ is the monomial basis of length $\le 2$ of size $W_n := 1 + n + n^2$. Since our target polynomials $\lambda \cdot 1 \pm \Etilde_{n,m}(X_1,\dots,X_n)$ are invariant under the full symmetric group $S_n$ permuting $(X_1,\dots,X_n)$, averaging any feasible tuple $(Y_B, Y_1, \dots, Y_n)$ over $S_n$ preserves positive semidefiniteness and reduces the search without loss of generality to:
+\begin{itemize}
+\item a single $S_n$-invariant symmetric matrix $Y_B \in \cS_+^{W_n}$, and
+\item a single $S_{n-1}$-invariant symmetric matrix $Y_0 \in \cS_+^{W_n}$ (fixing index $0$ and permuting $\{1,\dots,n-1\}$, where we zero-index variables as $X_0,\dots,X_{n-1}$), with $Y_r$ obtained from $Y_0$ by transposing $0 \leftrightarrow r$.
+\end{itemize}
+
+\subsection{Exact Isotypic Decomposition of \texorpdfstring{$Y_B$ ($S_n$)}{YB (Sn)} and \texorpdfstring{$Y_0$ ($S_{n-1}$)}{Y0 (Sn-1)}}
+We decompose $\R^{W_n}$ into pairwise orthogonal $S_n$-isotypic subspaces (for $Y_B$) and $S_{n-1}$-isotypic subspaces (for $Y_0$, with $M := n - 1$).
+
+\paragraph{Decomposition of $\R^{W_n}$ under $S_n$ ($n \ge 4$).}
+Partition the basis $\beta$ into four $S_n$-orbits: $\{1\}$ (size $1$), $\{X_i\}$ (size $n$), $\{X_i^2\}$ (size $n$), and $\{X_i X_j : i \neq j\}$ (size $n(n-1)$). Splitting off-diagonal words into symmetric and skew-symmetric parts $\frac{1}{2}(X_i X_j \pm X_j X_i)$ yields exactly four irreducible representations of $S_n$:
+\begin{enumerate}
+\item \emph{Trivial $(n)$} (dim $1$, multiplicity $4$): spanned by $1$, $\frac{1}{n}\sum_i X_i$, $\frac{1}{n}\sum_i X_i^2$, and $\frac{1}{n(n-1)}\sum_{i\neq j} X_i X_j$, giving a $4 \times 4$ Gram block $V_{\mathrm{Bt}}$.
+\item \emph{Standard $(n-1,1)$} (dim $n-1$, multiplicity $4$): for any zero-sum vector $u \in \R^n$ ($\sum_i u_i = 0$), spanned by $\sum_i u_i X_i$, $\sum_i u_i X_i^2$, $\frac{1}{n-1}\sum_{i\neq j}(u_i+u_j)X_i X_j$, and $\frac{1}{n-1}\sum_{i\neq j}(u_i-u_j)X_i X_j$. Summing over an orthonormal basis of $\mathbf{1}^\perp$ replaces $u_i u_j$ by the exact rational projector $P_{\mathrm{std}}(i,j) = \delta_{ij} - \frac{1}{n}$, giving a $4 \times 4$ Gram block $V_{\mathrm{Bs}}$ (normalized by $1/n$).
+\item \emph{Symmetric traceless $(n-2,2)$} (dim $\frac{n(n-3)}{2}$, multiplicity $1$): with exact rational projector on off-diagonal pairs
+\[
+P_{\mathrm{sym2}}\bigl((i,j),(k,\ell)\bigr) \;=\; \frac{\delta_{ik}\delta_{j\ell}+\delta_{i\ell}\delta_{jk}}{2} - \frac{1}{n(n-1)} - \frac{\delta_{ik}+\delta_{i\ell}+\delta_{jk}+\delta_{j\ell}-4/n}{2(n-2)},
+\]
+giving a $1 \times 1$ block $V_{\mathrm{Bsym}}$ (normalized by $\frac{1}{n(n-1)}$).
+\item \emph{Skew hook $(n-2,1,1)$} (dim $\frac{(n-1)(n-2)}{2}$, multiplicity $1$): with exact rational projector
+\[
+P_{\mathrm{alt2}}\bigl((i,j),(k,\ell)\bigr) \;=\; \frac{\delta_{ik}\delta_{j\ell}-\delta_{i\ell}\delta_{jk}}{2} - \frac{\delta_{ik}-\delta_{i\ell}-\delta_{jk}+\delta_{j\ell}}{2n},
+\]
+giving a $1 \times 1$ block $V_{\mathrm{Balt}}$ (normalized by $\frac{1}{n(n-1)}$).
+\end{enumerate}
+The total dimension satisfies $4 \cdot 1 + 4(n-1) + \frac{n(n-3)}{2} + \frac{(n-1)(n-2)}{2} = 1 + n + n^2 = W_n$ identically (formalized as \texttt{sn\_isotypic\_dim\_identity}). Because these four isotypic components are pairwise orthogonal and every scaling above is a positive rational diagonal congruence on each multiplicity space (requiring zero square roots!), we have the exact equivalence:
+\begin{lemma}[Exact $S_n$-block positivity]\label{lem:sn-psd}
+For every $n \ge 4$, the $W_n \times W_n$ symmetric matrix $Y_B$ reconstructed from $(V_{\mathrm{Bt}}, V_{\mathrm{Bs}}, V_{\mathrm{Bsym}}, V_{\mathrm{Balt}})$ is positive semidefinite (respectively, positive definite) if and only if all four blocks $V_{\mathrm{Bt}} \in \cS^4$, $V_{\mathrm{Bs}} \in \cS^4$, $V_{\mathrm{Bsym}} \in \cS^1$, $V_{\mathrm{Balt}} \in \cS^1$ are positive semidefinite (respectively, positive definite).
+\end{lemma}
+
+\paragraph{Decomposition of $\R^{W_n}$ under $S_{n-1}$ ($M = n - 1 \ge 3$).}
+Fixing index $0$ splits $\beta$ into $8$ orbits under $S_M$ acting on $\{1,\dots,M\}$: three singletons $\{1\}$, $\{X_0\}$, $\{X_0^2\}$; four size-$M$ vectors $\{X_i\}$, $\{X_i^2\}$, $\{X_0 X_i\}$, $\{X_i X_0\}$ ($i \ge 1$); and one off-diagonal pair orbit $\{X_i X_j : i \neq j \ge 1\}$ (size $M(M-1)$). Applying the same $S_M$-isotypic projectors produces four blocks:
+\begin{itemize}
+\item $V_{\mathrm{At}} \in \cS^8$ on the trivial representation $(M)$ (multiplicity $3 + 4 + 1 = 8$);
+\item $V_{\mathrm{As}} \in \cS^6$ on the standard representation $(M-1,1)$ (multiplicity $4 + 2 = 6$);
+\item $V_{\mathrm{Asym}} \in \cS^1$ on $(M-2,2)$ (dim $\frac{M(M-3)}{2}$, active for $n \ge 5$, identically zero at $n = 4$);
+\item $V_{\mathrm{Aalt}} \in \cS^1$ on $(M-2,1,1)$ (dim $\frac{(M-1)(M-2)}{2}$, active for all $n \ge 4$).
+\end{itemize}
+Again $8 \cdot 1 + 6(M-1) + \frac{M(M-3)}{2} + \frac{(M-1)(M-2)}{2} = 1 + (M+1) + (M+1)^2 = W_n$ (formalized as \texttt{snm1\_isotypic\_dim\_identity}), giving the analogous exact equivalence:
+
+\begin{lemma}[Exact $S_{n-1}$-block positivity]\label{lem:snm1-psd}
+For every $n \ge 5$ (respectively, $n = 4$ with $V_{\mathrm{Asym}} = 0$), the $W_n \times W_n$ symmetric matrix $Y_0$ reconstructed from $(V_{\mathrm{At}}, V_{\mathrm{As}}, V_{\mathrm{Asym}}, V_{\mathrm{Aalt}})$ is positive semidefinite if and only if all active blocks are positive semidefinite.
+\end{lemma}
+
+\subsection{Asymptotic \texorpdfstring{$O(1)$}{O(1)} Rational Rescaling and Facial Reduction at \texorpdfstring{$X_i = I$}{Xi = I}}
+In total, the $S_n$-reduced degree-$2$ SDP has only
+\[
+\binom{5}{2} + \binom{5}{2} + 1 + 1 + \binom{9}{2} + \binom{7}{2} + 1 + 1 \;=\; 81
+\]
+symmetric scalar variables for \emph{every} $n \ge 5$, compared with $(n+1)\binom{W_n+1}{2} = \Theta(n^5)$ in the unsymmetrized SDP (Figure~\ref{fig:arch}(a)). Similarly, noncommutative words of length $\le 5$ fall into $\sum_{k=0}^5 B_k = 1 + 1 + 2 + 5 + 15 + 52 = 76$ $S_n$-orbits (Bell numbers $B_k$), which pair by reversal symmetry $w \leftrightarrow w^{\mathrm{rev}}$ into $51$ independent Hermitian linear equations over $\Q(n)$. Exact Gaussian elimination over $\Q(n)$ establishes full row rank $51$ (leaving $81 - 51 = 30$ free rational-function parameters), of which $32$ equations are the degree-$5$ cancellation identities \eqref{eq:deg5-cancel}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3_block_architecture.png}
+\caption{(a) Constant-dimension collapse under $S_n$- and $S_{n-1}$-isotypic reduction ($81$ variables and $51$ Hermitian orbit constraints for all $n \ge 5$) versus the $\Theta(n^5)$ growth of the unsymmetrized SDP. (b) Maximum Bareiss leading principal minor degree in $\Z[n]$ across our four infinite-family $\Q(n)$ certificates, all kernel-verified in Lean~4.36.0.}
+\label{fig:arch}
+\end{figure}
+
+To obtain $O(1)$ well-conditioned Gram blocks uniformly as $n \to \infty$ while keeping all entries purely rational in $n$, we apply the exact positive rational congruence
+\[
+V_b \;=\; c_b(n)\,\operatorname{diag}\bigl(r_b(n)\bigr)\, U_b\, \operatorname{diag}\bigl(r_b(n)\bigr),
+\]
+where
+\begin{align*}
+r_{\mathrm{Bt}} &= \bigl(1, 1, \tfrac{1}{n}, 1\bigr), &
+r_{\mathrm{Bs}} &= \bigl(1, \tfrac{1}{n}, 1, 1\bigr), &
+r_{\mathrm{Bsym}} &= r_{\mathrm{Balt}} = \bigl(\tfrac{1}{n}\bigr),\\
+r_{\mathrm{At}} &= \bigl(1, \tfrac{1}{n}, \tfrac{1}{n^2}, 1, \tfrac{1}{n}, \tfrac{1}{n}, \tfrac{1}{n}, 1\bigr), &
+r_{\mathrm{As}} &= \bigl(1, \tfrac{1}{n}, \tfrac{1}{n}, \tfrac{1}{n}, 1, 1\bigr), &
+r_{\mathrm{Asym}} &= r_{\mathrm{Aalt}} = \bigl(\tfrac{1}{n}\bigr),
+\end{align*}
+with overall prefactors $c_{\mathrm{Bs}}(n) = c_{\mathrm{As}}(n) = \frac{1}{n}$ and $c_b(n) = 1$ for all other blocks. Because $c_b(n) > 0$ and every entry of $r_b(n)$ is strictly positive for $n \ge 1$, $V_b \succeq 0 \iff U_b \succeq 0$ identically.
+
+For the sharp upper bounds ($\lambda_1 = 1$, Theorems~\ref{thm:m4-upper} and~\ref{thm:m5-upper}), equality holds at $X_1 = \dots = X_n = I$, where $B = 0$ and every basis vector in the $8$-dimensional trivial block of $Y_0$ evaluates to $1$. Therefore $V_{\mathrm{At}}$ must annihilate $\mathbf{1}_8 = (1,\dots,1)^T$. We enforce this facial reduction exactly via
+\[
+V_{\mathrm{At}} \;=\; Q_s(n)\, U_{\mathrm{At,red}}\, Q_s(n)^T, \qquad U_{\mathrm{At,red}} \in \cS_+^7,
+\]
+where the $8 \times 7$ rational matrix $Q_s(n)$ has columns $(Q_s)_{:,k-1} = r_{\mathrm{At},k}(n)\,(e_k - e_0)$ for $k = 1,\dots,7$. Since $Q_s(n)^T \mathbf{1}_8 = 0$ identically, $U_{\mathrm{At,red}} \succ 0$ automatically guarantees $V_{\mathrm{At}} \succeq 0$ of rank $7$ with exact kernel $\operatorname{span}(\mathbf{1}_8)$. In this reduced $73$-variable space, the $51$ orbit equations drop to exact rank $50$ (one redundant relation from evaluation at $X_i = I$), leaving $23$ free parameters and a \emph{strictly positive definite} interior uniformly for all $n \ge 4$ up to $n = \infty$ (Figure~\ref{fig:stability}).
+
+\section{Exact \texorpdfstring{$\Q$}{Q} and \texorpdfstring{$\Q(n)$}{Q(n)} Certificates for Theorems~\ref{thm:m4-upper}--\ref{thm:m5-lower}}\label{sec:certs}
+
+\subsection{Synthesis and Zero-Float Certification Methodology}
+Our proof pipeline separates heuristic discovery from rigorous certification completely:
+\begin{enumerate}
+\item \emph{Smooth analytic-center sampling (discovery only):} For each infinite family ($n \ge n_0$), we solve the $S_n$-reduced SDP at seven sample orders $n \in \{n_0,\dots,100\}$ using a regularized analytic center $\max \sum_b (\log\det U_b - \frac{1}{20}\|U_b\|_F^2)$, fit the $23$ (upper) or $30$ (lower) free parameters by low-degree rational functions $a + b/(n-s) + c/(n-s)^2$ with small integer denominators ($\le 24$ for $m = 4$, $\le 64$ for $m = 5$), and back-substitute into the exact $\Q(n)$ reduced row-echelon form of the $51$ orbit equations to obtain exact closed-form rational-function Gram blocks $U_b(n) \in \Q(n)^{r_b \times r_b}$.
+\item \emph{Zero-float Sylvester positivity in $\Z[n]$ (infinite families):} For each of the $8$ blocks $U_b(n)$, we clear a compact positive common denominator $Q_b(n) \in \Z[n]$ ($Q_b(n) > 0$ for all $n \ge n_0$) so that $\widetilde{U}_b(n) := Q_b(n) U_b(n)$ has pure integer polynomial entries in $\Z[n]$. We compute the exact leading principal minors $\Delta_{b,1}(n), \dots, \Delta_{b,r_b}(n) \in \Z[n]$ via fraction-free Bareiss elimination. Substituting $n = n_0 + u$ yields shifted integer polynomials $P(n_0 + u) = \sum_{j=0}^d c_j u^j \in \Z[u]$; verifying $c_0 > 0$ and $c_j \ge 0$ for all $j$ certifies unconditionally that $\Delta_{b,k}(n) > 0$ for every integer $n \ge n_0$. By Sylvester's criterion and Lemmas~\ref{lem:sn-psd}--\ref{lem:snm1-psd}, $Y_B(n) \succeq 0$ and $Y_r(n) \succeq 0$ for every $n \ge n_0$.
+\item \emph{Zero-float exact verification of all $76$ word-orbit identities over $\Q(n)$:} After clearing a global common denominator $Q_{\mathrm{all}}(n)$ across all blocks and orbit weights, every orbit residual is a rational function $R_o(n) = P_o(n) / D_o(n)$ with rigorously bounded numerator degree $\deg P_o \le D_{\max}$ ($D_{\max} \in \{35, 37, 39, 41\}$ across our four families). Evaluating all $76$ orbits identically in exact $\Q$ arithmetic at $D_{\max} + 2$ consecutive integers $n = n_0, n_0+1, \dots, n_0 + D_{\max} + 1$ and observing zero residual on all $76$ orbits at every point proves $P_o(n) \equiv 0$ in $\Q[n]$ by the Fundamental Theorem of Algebra (and is additionally cross-checked symbolically in SymPy).
+\item \emph{Fixed-$n$ base cases and independent brute-force full-matrix checks:} For the four base cases $(m,n) \in \{(4,4)\text{ upper}, (4,4)\text{ lower}, (5,5)\text{ upper}, (5,6)\text{ lower}\}$ as well as instantiations of all four infinite families at $n = n_0 \in \{5,6,7\}$, we reconstruct the \emph{full} concrete $W_n \times W_n$ rational matrices $Y_B$ and $Y_0$ ($21\times 21$ to $57\times 57$), verify exact rational $LDL^T$ positivity directly on the full matrices (for upper bounds, verifying $Y_0 \mathbf{1}_{W_n} = 0$ and exact $LDL^T$ positivity of the $(W_n-1)\times(W_n-1)$ principal submatrix), and expand every single one of the $\sum_{k=0}^5 n^k$ concrete noncommutative words (up to $19{,}608$ words at $n = 7$) with zero reliance on orbit-counting formulas.
+\end{enumerate}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2_spectral_stability.png}
+\caption{Minimum eigenvalues $\lambda_{\min}(U_b(n))$ of the four largest $S_n$/$S_{n-1}$-isotypic blocks ($B_{\mathrm{t}}, B_{\mathrm{s}}, A_{\mathrm{t}}, A_{\mathrm{s}}$) across $n \in [n_0, 10^4]$ for all four exact $\Q(n)$ certificates. Every block stays strictly positive and converges to a strictly positive $O(1)$ limit as $n \to \infty$.}
+\label{fig:stability}
+\end{figure}
+
+\subsection{Complete Summary of the Nine Certified Theorems}
+Table~\ref{tab:certs} summarizes all nine exact zero-float certificates establishing Theorems~\ref{thm:m4-upper}--\ref{thm:m5-lower}. All rational data are stored as pure integer tuples in \texttt{src/certs\_data.py} ($89.9\,$KB, zero floats).
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Summary of all nine exact zero-float certificates resolving degrees $m = 4$ and $m = 5$ for all $n$. Every infinite-family entry has all shifted common denominators and Bareiss leading principal minors kernel-checked in Lean~4.36.0 (\code{RechtReCerts.lean}, $134$ polynomials total, zero \code{native_decide}).}
+\label{tab:certs}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Certificate & Target & Range & Bound & Positivity proof & Word check \\
+\midrule
+\code{m4_n4_upper} & $m=4$ upper & $n=4$ & $\lambda_1 = 1$ & $21{\times}21$ exact $\Q$ $LDL^T$ & $1{,}365$ words exact \\
+\code{m4_n5p_upper} & $m=4$ upper & $n \ge 5$ & $\lambda_1 = 1$ & $25$ Bareiss ($\le\deg 56$) & $76$ orbits ($41$ pts) \\
+\code{m4_n4_lower} & $m=4$ lower & $n=4$ & $\lambda_2 \le \frac{15}{16}$ & $21{\times}21$ exact $\Q$ $LDL^T$ & $1{,}365$ words exact \\
+\code{m4_n5p_lower} & $m=4$ lower & $n \ge 5$ & $\lambda_2 \le \frac{3n+7}{10(n-2)}$ & $26$ Bareiss ($\le\deg 64$) & $76$ orbits ($37$ pts) \\
+\midrule
+\code{m5_n5_upper} & $m=5$ upper & $n=5$ & $\lambda_1 = 1$ & $31{\times}31$ exact $\Q$ $LDL^T$ & $3{,}906$ words exact \\
+\code{m5_n6p_upper} & $m=5$ upper & $n \ge 6$ & $\lambda_1 = 1$ & $25$ Bareiss ($\le\deg 63$) & $76$ orbits ($43$ pts) \\
+\code{m5_n6_lower} & $m=5$ lower & $n=6$ & $\lambda_2 \le \frac{19}{20}$ & $43{\times}43$ exact $\Q$ $LDL^T$ & $9{,}331$ words exact \\
+\code{m5_n7p_lower} & $m=5$ lower & $n \ge 7$ & $\lambda_2 \le \frac{2n+7}{5(n-2)}$ & $26$ Bareiss ($\le\deg 72$) & $76$ orbits ($39$ pts) \\
+\code{m5_n5_farkas} & $(5,5)$ dual & $n=5$ & $\lambda_2 \ge \frac{7444}{6193}$ & $6{\times}(31{\times}31)$ exact $\Q$ & Unsym.\ weak dual \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:margins} records the quantitative interior margins ($\min_b \lambda_{\min}(U_b(n))$ at $n = n_0$ and at $n = 10^6$) and polynomial degrees across all four infinite families, confirming the uniform stability plotted in Figure~\ref{fig:stability}.
+
+\begin{table}[ht]
+\centering
+\small
+\caption{Quantitative spectral margins and Bareiss polynomial degrees for the four infinite-family $\Q(n)$ certificates.}
+\label{tab:margins}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Block / Metric & \texttt{m4\_n5p\_upper} & \texttt{m4\_n5p\_lower} & \texttt{m5\_n6p\_upper} & \texttt{m5\_n7p\_lower} \\
+\midrule
+Validity threshold $n_0$ & $5$ & $5$ & $6$ & $7$ \\
+Common denom.\ $\max \deg Q_b$ & $10$ & $8$ & $11$ & $9$ \\
+Bareiss minor $\max \deg \Delta_{b,k}$ & $56$ & $64$ & $63$ & $72$ \\
+$\min_b \lambda_{\min}(U_b(n_0))$ & $+0.05205$ & $+0.00732$ & $+0.01336$ & $+0.00277$ \\
+$\min_b \lambda_{\min}(U_b(10^6))$ & $+0.09406$ & $+0.00623$ & $+0.05483$ & $+0.00228$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Proof of Theorem~\ref{thm:m5-lower}(b): Exact Unsymmetrized \texorpdfstring{$31 \times 31$}{31x31} Farkas Refutation at \texorpdfstring{$(5,5)$}{(5,5)}}
+To upgrade Lai and Lim's floating-point Farkas refutation at $(m,n)=(5,5)$ to exact rational arithmetic without assuming symmetry of primal certificates, we construct an explicit $S_5$-invariant linear functional $L : \Q\langle X_0,\dots,X_4\rangle_{\le 5} \to \Q$ by assigning exact rational values $L(w) = y_{\mathrm{canon}(w)} \in \Q$ (splitting non-palindromic reversal pairs equally as $y_o / 2$ on $o$ and $o^{\mathrm{rev}}$ so that $L(w^{\mathrm{rev}}) = L(w)$ identically on all $3{,}906$ words of length $\le 5$). On the full $31$-element monomial basis $\beta = \{1, X_i, X_i X_j\}$ ($0 \le i,j \le 4$), define the six concrete $31 \times 31$ symmetric rational moment matrices
+\[
+(Z_B)_{a,b} \;:=\; L(w_a^{\mathrm{rev}} w_b) - \frac{1}{5}\sum_{r=0}^4 L(w_a^{\mathrm{rev}} X_r w_b),
+\qquad
+(Z_r)_{a,b} \;:=\; \frac{1}{5}\, L(w_a^{\mathrm{rev}} X_r w_b) \quad (r = 0,\dots,4).
+\]
+Our verifier \texttt{verify\_farkas\_m5\_n5()} checks in exact rational arithmetic that:
+\begin{enumerate}
+\item $L(1) = 1$ and $L(\Etilde_{5,5}) = \frac{1}{120}\sum_{\sigma \in S_5} L(X_{\sigma(0)}\cdots X_{\sigma(4)}) = -\frac{7444}{6193}$;
+\item all six full $31 \times 31$ rational matrices $Z_B, Z_0, Z_1, Z_2, Z_3, Z_4$ pass exact rational $LDL^T$ factorization with strictly positive pivots ($\min \text{pivot}(Z_B) \approx 1.44 \times 10^{-4}$, $\min \text{pivot}(Z_r) \approx 5.37 \times 10^{-5}$).
+\end{enumerate}
+Consequently, for \emph{any} (not necessarily symmetric!) $Y_B, Y_0, \dots, Y_4 \in \cS_+^{31}$ satisfying $\lambda \cdot 1 + \Etilde_{5,5} = \Tr(\beta B \beta^T Y_B) + \frac{1}{5}\sum_{r=0}^4 \Tr(\beta X_r \beta^T Y_r)$, applying $L$ yields
+\[
+\lambda - \frac{7444}{6193} \;=\; L(\lambda \cdot 1 + \Etilde_{5,5}) \;=\; \Tr(Z_B Y_B) + \sum_{r=0}^4 \Tr(Z_r Y_r) \;\ge\; 0,
+\]
+so $\lambda \ge \frac{7444}{6193} = 1.20200226\ldots > \frac{6}{5} > 1$ (abstract weak duality formalized as \code{farkas_weak_duality}). By Helton, Klep, and McCullough~\cite[Theorem~1.1]{HeltonKlepMcCullough2012}, $1 + \Etilde_{5,5}$ cannot be positive semidefinite on $\mathcal{B}_5$.
+
+\subsection{Numerical Observations on Exact Optimal Lower Constants}
+While our exact all-$n$ certificates already establish $\gamma_4(n) < 1$ and $\gamma_5(n) < 1$ with wide interior margins, high-precision solves of the $S_n$-reduced SDP reveal remarkable structure in the exact optimal lower constants $\lambda_2^{(m),\star}(n)$ (Table~\ref{tab:optima}). At $m = 4$, the optimal dual functional satisfies the exact closed-form second moments
+\[
+L^\star(1) = 1, \qquad L^\star(X_0) = 1, \qquad L^\star(X_0^2) = \frac{n(3n-2)}{6(n-1)}, \qquad L^\star(X_0 X_1) = \frac{n(3n-4)}{6(n-1)^2}
+\]
+to $10$ significant digits across all tested $n \in [4, 100]$, with $\lambda_2^{(4),\star}(4) \approx 0.9364426166$ (close to $\frac{2048}{2187} = 0.9364426155$), $\lambda_2^{(4),\star}(6) = \frac{343}{625} = 0.5488000000$ to $10$ digits, and $\lim_{n\to\infty} \lambda_2^{(4),\star}(n) = \frac{1}{4}$. Determining whether $\lambda_2^{(4),\star}(n)$ admits an exact finite-dimensional matrix realization matching the $1/4$ limit (analogous to Zhao~\cite{Zhao2026a} for $m = 2$, and closing the gap between our rank-one witness $\frac{27}{256}$ and $\frac{1}{4}$) is an inviting open problem.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\caption{High-precision $S_n$-reduced SDP lower-bound optima $\lambda_2^{(m),\star}(n)$ versus our exact certified upper envelopes $\gamma_m(n)$ for $m = 4$ and $m = 5$ (for comparison, $\lambda_1^{(m),\star}(n) = 1$ identically for all $n \ge m$).}
+\label{tab:optima}
+\begin{tabular}{@{}rcccccc@{}}
+\toprule
+$n$ & $\lambda_2^{(4),\star}(n)$ & Certified $\gamma_4(n)$ & $n!/(n-4)!$ & $\lambda_2^{(5),\star}(n)$ & Certified $\gamma_5(n)$ & $n!/(n-5)!$ \\
+\midrule
+$4$ & $0.9364426$ & $15/16 = 0.93750$ & $24$ & n/a & n/a & n/a \\
+$5$ & $0.6686238$ & $11/15 = 0.73333$ & $120$ & $\mathbf{1.2054063}$ & Refuted ($\ge \frac{7444}{6193}$) & $120$ \\
+$6$ & $0.5488000$ & $5/8 = 0.62500$ & $360$ & $0.9349844$ & $19/20 = 0.95000$ & $720$ \\
+$7$ & $0.4815841$ & $14/25 = 0.56000$ & $840$ & $0.7913800$ & $21/25 = 0.84000$ & $2{,}520$ \\
+$8$ & $0.4387747$ & $31/60 = 0.51667$ & $1{,}680$ & $0.7031139$ & $23/30 = 0.76667$ & $6{,}720$ \\
+$10$ & $0.3875665$ & $37/80 = 0.46250$ & $5{,}040$ & $0.6009469$ & $27/40 = 0.67500$ & $30{,}240$ \\
+$20$ & $0.3080852$ & $67/180 = 0.37222$ & $116{,}280$ & $0.4501960$ & $47/90 = 0.52222$ & $1{,}860{,}480$ \\
+$50$ & $0.2711927$ & $157/480 = 0.32708$ & $5{,}527{,}200$ & $0.3836968$ & $107/240 = 0.44583$ & $254{,}251{,}200$ \\
+$100$ & $0.2602906$ & $307/980 = 0.31327$ & $94{,}109{,}400$ & $0.3644961$ & $207/490 = 0.42245$ & $9.03\times 10^9$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Formal Verification Architecture}\label{sec:verification}
+
+All code, certificates, tests, and Lean~4 proofs are publicly archived under the MIT license (\url{https://github.com/lluiseriksson/recht-re-m4-m5-lean4}) with automated continuous integration. We maintain a strictly transparent verification boundary between our two independent layers:
+
+\paragraph{Layer 1: Zero-float pure-stdlib Python verifier (\code{src/verify_zero_float.py}).}
+The verifier uses only Python standard library modules (\code{ast}, \code{collections}, \code{fractions}, \code{math}) and enforces an automated AST gate returning \code{AST=(0, 0, 0)} (zero floating-point literals, zero transcendental or float calls, zero third-party imports) across both \code{verify_zero_float.py} and \code{certs_data.py}. It verifies:
+(i) all $4$ infinite-family $\Q(n)$ certificates ($102$ Bareiss leading principal minors and $32$ common denominators strictly positive for $n \ge n_0$, plus exact $76/76$-orbit vanishing at $D_{\max}+2$ consecutive integers);
+(ii) all $4$ fixed-$n$ certificates and all $4$ base-$n_0$ instantiations of the infinite families via full concrete $W_n \times W_n$ rational $LDL^T$ and concrete word-by-word expansion (up to $19{,}608$ words at $n = 7$);
+(iii) the full $6 \times (31 \times 31)$ unsymmetrized $(5,5)$ Farkas dual refutation ($\lambda_2 \ge 7444/6193 > 1$);
+(iv) exact rational evaluation of the rank-one $m = 4$ witness ($-\frac{27}{256}$) on concrete $n \times n$ matrices at $n \in \{4,5,6,8\}$; and
+(v) three adversarial red-team negative controls in \code{tests/test_certificates.py} (\code{pytest -W error}: $18/18$ passed in $12.3\,$s).
+
+\paragraph{Layer 2: Pure \code{Init}-only Lean~4.36.0 formalization (\code{lean/}).}
+The Lean development compiles with \code{-DwarningAsError=true}, zero Mathlib dependencies, zero \code{sorry}, and zero \code{native_decide}:
+\begin{itemize}
+\item {\sloppy \code{RechtReCore.lean} ($17$ audited theorems) formalizes exact integer polynomial shift-positivity transfer (\code{polyEval_pos_for_all_ge}), the $S_n$ and $S_{n-1}$ isotypic dimension identities (\code{sn_isotypic_dim_identity}, \code{snm1_isotypic_dim_identity}), all rational bound-dominance inequalities (\code{gamma4_strict_lt_one}, \code{gamma4_range}, \code{m4_n4_lower_strict}, \code{gamma5_strict_lt_one}, \code{gamma5_range}, \code{farkas_m5_n5_strict_gt_one}), abstract ordered $*$-algebra SOS cone positivity (\code{nc_sos_pos}) and Farkas weak duality (\code{farkas_weak_duality}), Theorem~\ref{thm:obstruction}(a)--(b) (\code{degree_five_unique_split}, \code{degree_five_cancellation_eq}, \code{sum_squares_zero_iff}, \code{degree_four_diagonal_word_unique_split}, \code{pure_degree_four_obstruction}), and the all-$n$ rank-one witness identities (\code{rank1_witness_m4_identities}).\par}
+\item \code{RechtReCerts.lean} ($134$ polynomial positivity theorems bundled into $4$ master family theorems) proves via Lean's kernel (\code{by decide}, with no \code{native_decide}) that every one of the $32$ common denominators and $102$ primitive positive-content-reduced Bareiss leading principal minors across \code{m4_n5p_upper}, \code{m4_n5p_lower}, \code{m5_n6p_upper}, and \code{m5_n7p_lower} is strictly positive for all integers $n \ge n_0$.
+\item \code{AuditAxioms.lean} confirms that all $21$ audited theorems depend exclusively on Lean's standard axioms \code{[propext, Classical.choice, Quot.sound]} (with \code{nc_sos_pos} and \code{degree_four_diagonal_word_unique_split} depending on zero axioms).
+\end{itemize}
+To keep the formalization boundary completely explicit: Lean~4.36.0 kernel-verifies all abstract algebraic theorems and all $134$ infinite-family polynomial positivity certificates, while the $76$-orbit rational-function identities, the concrete $W_n \times W_n$ word expansions, and the $31 \times 31$ Farkas dual matrix factorizations are certified by the standalone zero-float Python stdlib verifier.
+
+\section{Discussion and Open Directions}\label{sec:discussion}
+
+Our resolution of degrees $m = 4$ and $m = 5$ exposes a striking dichotomy in the Recht--R\'e conjecture: for a fixed product length $m$, the inequality becomes \emph{easier} as the pool size $n$ grows, because distinct-index averages concentrate closer to the commuting arithmetic mean $(\frac{1}{n}\sum A_i)^m$. This motivates two natural open conjectures:
+\begin{enumerate}
+\item \emph{Threshold conjecture for arbitrary $m$:} Does there exist, for every degree $m \ge 2$, a finite threshold $N(m)$ (with $N(2)=2$, $N(3)=3$, $N(4)=4$, and $N(5)=6$ established here) such that the two-sided Recht--R\'e inequality \eqref{eq:rr} holds for all $n \ge N(m)$?
+\item \emph{Universal upper bound conjecture:} Does the \emph{upper} Loewner bound $\Etilde_{n,m}(A_1,\dots,A_n) \preceq I$ hold for \emph{all} $n \ge m \ge 1$ without exception (now established for $m \le 5$ and all $n \ge m$)?
+\end{enumerate}
+Extending our $S_n$-isotypic reduction to degree-$3$ quadratic modules $\Sigma_3(L)$ (governing $m = 6$ and $m = 7$) is finite-dimensional for all $n$ by the same representation-theoretic stabilization and represents a direct avenue to test both conjectures.
+
+\begin{thebibliography}{99}
+\raggedright
+
+\bibitem{AlbarJungeZhao2017}
+W.~Albar, M.~Junge, and M.~Zhao,
+\emph{Noncommutative versions of the arithmetic-geometric mean inequality},
+arXiv:1703.00546 (2017).
+
+\bibitem{AlbarJungeZhao2018}
+W.~Albar, M.~Junge, and M.~Zhao,
+\emph{On the symmetrized arithmetic-geometric mean inequality for operators},
+arXiv:1803.02435 (2018).
+
+\bibitem{Helton2002}
+J.~W.~Helton,
+\emph{``Positive'' noncommutative polynomials are sums of squares},
+Annals of Mathematics \textbf{156} (2002), no.~2, 675--694.
+
+\bibitem{HeltonKlepMcCullough2012}
+J.~W.~Helton, I.~Klep, and S.~McCullough,
+\emph{The convex Positivstellensatz in a free algebra},
+Advances in Mathematics \textbf{231} (2012), no.~1, 516--534.
+
+\bibitem{IsraelNaikWard2016}
+A.~Israel, A.~Naik, and R.~Ward,
+\emph{An arithmetic-geometric mean inequality for products of three matrices},
+Linear Algebra and its Applications \textbf{488} (2016), 1--12 (arXiv:1411.0333).
+
+\bibitem{LaiLim2020}
+Z.~Lai and L.-H.~Lim,
+\emph{Recht--R\'e noncommutative arithmetic-geometric mean conjecture is false},
+Proceedings of the 37th International Conference on Machine Learning (ICML 2020), PMLR \textbf{108} (2020), 5608--5617 (arXiv:2006.01510).
+
+\bibitem{RechtRe2012}
+B.~Recht and C.~R\'e,
+\emph{Beneath the valley of the noncommutative arithmetic-geometric mean inequality: conjectures, case-studies, and consequences},
+Proc.\ 25th Annual Conference on Learning Theory (COLT 2012), PMLR \textbf{23} (2012), 39.1--39.24 (arXiv:1202.4184).
+
+\bibitem{Zhang2018}
+T.~Zhang,
+\emph{A note on the matrix arithmetic-geometric mean inequality},
+Mathematical Programming \textbf{169} (2018), no.~2, 583--589.
+
+\bibitem{Zhao2026a}
+J.~Zhao,
+\emph{Sharpness and rigidity of the two-factor Recht--R\'e lower bound},
+arXiv:2610.00155 (2026).
+
+\bibitem{Zhao2026b}
+J.~Zhao,
+\emph{A rank-one counterexample to a four-matrix operator-norm conjecture},
+arXiv:2612.13728 (2026).
+
+\end{thebibliography}
+
+\end{document}

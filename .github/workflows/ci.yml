@@ -1,0 +1,43 @@
+name: Exact Rational & Lean 4.36.0 Verification
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  python-zero-float:
+    name: Pure-Stdlib Zero-Float Verifier & Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run pure-stdlib exact rational verifier
+        run: python3 -u src/verify_zero_float.py
+      - name: Install pytest
+        run: pip install --no-cache-dir pytest
+      - name: Run full verification and adversarial test suite
+        run: pytest -W error -v tests/test_certificates.py
+
+  lean-verification:
+    name: Lean 4.36.0 Kernel & Axiom Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install elan and Lean 4.36.0
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+      - name: Build Lean modules (0 sorry, warningAsError)
+        working-directory: lean
+        run: |
+          lake build
+      - name: Audit axioms across all 21 theorems
+        working-directory: lean
+        run: |
+          lake env lean AuditAxioms.lean
+          ! grep -rn "sorry\|axiom " RechtReCore.lean RechtReCerts.lean AuditAxioms.lean
