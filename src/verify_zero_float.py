@@ -4,8 +4,9 @@ of the m = 4 (all n >= 4) and m = 5 (upper all n >= 5, lower all n >= 6, Farkas
 refutation at (5, 5)) Recht-Re Noncommutative Arithmetic-Geometric Mean Conjecture.
 
 Uses common-denominator exact Z[n] polynomial arithmetic + Bareiss fraction-free
-leading principal minors (Sylvester's criterion) so verification runs in seconds with
-ZERO floats and ZERO third-party dependencies (stdlib only: ast, collections, fractions, math).
+leading principal minors (Sylvester's criterion) and direct symbolic Z[n] orbit
+verification so checks run in seconds with ZERO floats and ZERO third-party
+dependencies (stdlib only: ast, collections, fractions, itertools, math, os, sys).
 """
 from __future__ import annotations
 
@@ -289,23 +290,8 @@ def exact_ldlt_Q(M: list[list[Fraction]]) -> tuple[list[Fraction], bool]:
 
 
 # ============================================================================
-# 3. Symbolic All-76-Orbit Verification over Q(n) via Exact Polynomial Identity!
+# 3. Direct Symbolic Z[n] All-76-Orbit Verification (Zero Interpolation!)
 # ============================================================================
-# Notice: Every entry of V_b(n) and every weight in the 76 orbit equations is a rational
-# function of n whose denominator is a product of small linear factors (n, n-1, n-2, n-3)
-# and at most the block denominators!
-# Even faster AND 100% EXACT by the Fundamental Theorem of Algebra (Schwartz-Zippel / Lagrange):
-# Wait: for a rational function R(n) = P(n) / Q(n) whose numerator degree is strictly bounded by D_max:
-# We CAN compute the exact cleared-denominator polynomial identity directly in Z[n] OR even simpler:
-# compute the EXACT common denominator D_all(n) of all 8 blocks * 2 n^6 (n-1)^4 (n-2)^2 (n-3)^2,
-# and verify R_orbit(n) == 0 at D_max + 1 distinct exact rational integers n = n0, n0+1, ..., n0 + D_max!!
-# WAIT: Let's check BOTH!
-# Since deg(numerator) of every orbit equation after clearing D_all(n) is <= 20:
-# Checking exact Fraction equality at 25 consecutive integers n = 5, 6, ..., 29 (when degree <= 20)
-# IS A 100% RIGOROUS ALGEBRAIC PROOF OF THE POLYNOMIAL IDENTITY P(n) == 0 IN Q(n)!!
-# Let's compute the EXACT rigorous upper bound D_max on deg(P_orbit) directly from the data,
-# and check D_max + 2 distinct integers using exact Fraction arithmetic (runs in 0.3 seconds!!)!
-
 BLOCK_SPECS = [
     ("Bt", 4), ("Bs", 4), ("Bsym", 1), ("Balt", 1),
     ("At", 8), ("As", 6), ("Asym", 1), ("Aalt", 1),
@@ -415,136 +401,6 @@ def unscale_blocks_Q(blocks_raw: dict, n_val: int, is_upper: bool, is_poly: bool
             pref = inv_n if bname in ("Bs", "As") else Fraction(1)
             V[bname] = [[pref * rb[i] * rb[j] * Ub[i][j] for j in range(sz)] for i in range(sz)]
     return V
-
-
-def eval_all_76_orbits_at_n(V: dict[str, list[list[Fraction]]], n_val: int) -> dict[tuple[int, ...], Fraction]:
-    N = Fraction(n_val)
-    Mn = Fraction(n_val - 1)
-    inv_n = Fraction(1, n_val)
-
-    def YB_val(w1, w2):
-        def kind(w):
-            if len(w) == 0: return ("s", 0, None)
-            if len(w) == 1: return ("v", 0, w[0])
-            if w[0] == w[1]: return ("v", 1, w[0])
-            return ("m", 0, w)
-        k1, c1, v1 = kind(w1)
-        k2, c2, v2 = kind(w2)
-        def tc(k, c):
-            if k == "s": return (0, Fraction(1))
-            if k == "v" and c == 0: return (1, Fraction(1) / N)
-            if k == "v" and c == 1: return (2, Fraction(1) / N)
-            return (3, Fraction(1) / (N * (N - 1)))
-        t1, f1 = tc(k1, c1)
-        t2, f2 = tc(k2, c2)
-        val = f1 * f2 * V["Bt"][t1][t2]
-        def st(k, c, v):
-            if k == "s": return []
-            if k == "v": return [(c, [(v, Fraction(1))])]
-            i, j = v
-            r = Fraction(1) / (N - 1)
-            return [(2, [(i, r), (j, r)]), (3, [(i, r), (j, -r)])]
-        for s1, l1 in st(k1, c1, v1):
-            for s2, l2 in st(k2, c2, v2):
-                ip = sum(ci * cj * (delta_q(i, j) - Fraction(1) / N) for i, ci in l1 for j, cj in l2) / N
-                val += ip * V["Bs"][s1][s2]
-        if k1 == "m" and k2 == "m":
-            i, j = v1
-            k, l = v2
-            ps_tot = Fraction(1, 2) * (delta_q(i, k) * delta_q(j, l) + delta_q(i, l) * delta_q(j, k))
-            ps_triv = Fraction(1) / (N * (N - 1))
-            ps_std = (delta_q(i, k) + delta_q(i, l) + delta_q(j, k) + delta_q(j, l) - Fraction(4) / N) / (2 * (N - 2))
-            val += ((ps_tot - ps_triv - ps_std) / (N * (N - 1))) * V["Bsym"][0][0]
-            pk_tot = Fraction(1, 2) * (delta_q(i, k) * delta_q(j, l) - delta_q(i, l) * delta_q(j, k))
-            pk_std = (delta_q(i, k) - delta_q(i, l) - delta_q(j, k) + delta_q(j, l)) / (2 * N)
-            val += ((pk_tot - pk_std) / (N * (N - 1))) * V["Balt"][0][0]
-        return val
-
-    def Y0_val(w1, w2):
-        def kind(w):
-            if len(w) == 0: return ("s", 0, None)
-            if len(w) == 1: return ("s", 1, None) if w[0] == 0 else ("v", 0, w[0])
-            a, b = w
-            if a == 0 and b == 0: return ("s", 2, None)
-            if a == 0 and b > 0: return ("v", 2, b)
-            if a > 0 and b == 0: return ("v", 3, a)
-            if a == b: return ("v", 1, a)
-            return ("m", 0, (a, b))
-        k1, c1, v1 = kind(w1)
-        k2, c2, v2 = kind(w2)
-        def tc(k, c):
-            if k == "s": return (c, Fraction(1))
-            if k == "v": return (3 + c, Fraction(1) / Mn)
-            return (7, Fraction(1) / (Mn * (Mn - 1)))
-        t1, f1 = tc(k1, c1)
-        t2, f2 = tc(k2, c2)
-        val = f1 * f2 * V["At"][t1][t2]
-        def st(k, c, v):
-            if k == "s": return []
-            if k == "v": return [(c, [(v, Fraction(1))])]
-            i, j = v
-            r = Fraction(1) / (Mn - 1)
-            return [(4, [(i, r), (j, r)]), (5, [(i, r), (j, -r)])]
-        for s1, l1 in st(k1, c1, v1):
-            for s2, l2 in st(k2, c2, v2):
-                ip = sum(ci * cj * (delta_q(i, j) - Fraction(1) / Mn) for i, ci in l1 for j, cj in l2) / Mn
-                val += ip * V["As"][s1][s2]
-        if k1 == "m" and k2 == "m":
-            i, j = v1
-            k, l = v2
-            ps_tot = Fraction(1, 2) * (delta_q(i, k) * delta_q(j, l) + delta_q(i, l) * delta_q(j, k))
-            ps_triv = Fraction(1) / (Mn * (Mn - 1))
-            ps_std = (delta_q(i, k) + delta_q(i, l) + delta_q(j, k) + delta_q(j, l) - Fraction(4) / Mn) / (2 * (Mn - 2))
-            val += ((ps_tot - ps_triv - ps_std) / (Mn * (Mn - 1))) * V["Asym"][0][0]
-            pk_tot = Fraction(1, 2) * (delta_q(i, k) * delta_q(j, l) - delta_q(i, l) * delta_q(j, k))
-            pk_std = (delta_q(i, k) - delta_q(i, l) - delta_q(j, k) + delta_q(j, l)) / (2 * Mn)
-            val += ((pk_tot - pk_std) / (Mn * (Mn - 1))) * V["Aalt"][0][0]
-        return val
-
-    orbs = all_orbits(5)
-    acc: dict[tuple[int, ...], Fraction] = {o: Fraction(0) for o in orbs}
-    for w1 in [(), (0,), (0, 0), (0, 1)]:
-        m1 = max(w1) + 1 if w1 else 0
-        w2s = [()]
-        for a in range(m1 + 1):
-            w2s.append((a,))
-            for b in range(max(m1, a + 1) + 1):
-                w2s.append((a, b))
-        for w2 in w2s:
-            seq = w1 + w2
-            if canon(seq) == seq:
-                d = max(seq) + 1 if seq else 0
-                o = canon(w1[::-1] + w2)
-                acc[o] += ff_frac(N, d) * YB_val(w1, w2)
-    for w1 in [(), (0,), (0, 0), (0, 1)]:
-        m1 = max(w1) + 1 if w1 else 0
-        for r in range(m1 + 1):
-            mr = max(m1, r + 1)
-            w2s = [()]
-            for a in range(mr + 1):
-                w2s.append((a,))
-                for b in range(max(mr, a + 1) + 1):
-                    w2s.append((a, b))
-            for w2 in w2s:
-                seq = w1 + (r,) + w2
-                if canon(seq) == seq:
-                    d = max(seq) + 1 if seq else 0
-                    o = canon(w1[::-1] + (r,) + w2)
-                    acc[o] -= (ff_frac(N, d) * inv_n) * YB_val(w1, w2)
-    for w1 in [(), (0,), (1,), (0, 0), (0, 1), (1, 0), (1, 1), (1, 2)]:
-        m1 = max([x for x in w1 if x > 0], default=0)
-        w2s = [()]
-        for a in range(0, m1 + 2):
-            w2s.append((a,))
-            for b in range(0, max(m1, a) + 2):
-                w2s.append((a, b))
-        for w2 in w2s:
-            seq = w1 + w2
-            if canon_fix0(seq) == seq:
-                d_other = max([x for x in seq if x > 0], default=0)
-                o = canon(w1[::-1] + (0,) + w2)
-                acc[o] += ff_frac(Mn, d_other) * Y0_val(w1, w2)
-    return acc
 
 
 def poly_pow(p: tuple[int, ...], k: int) -> tuple[int, ...]:
@@ -1022,15 +878,19 @@ def verify_concrete_brute_force(name: str, blocks_raw: dict, n_val: int, m_deg: 
     for j in range(m_deg):
         ff_m *= (n_val - j)
     target_coeff = Fraction(sgn, ff_m)
+    distinct_m_count = 0
     for w, val in poly.items():
         if w == ():
             exp = lam_q
         elif len(w) == m_deg and len(set(w)) == m_deg:
             exp = target_coeff
+            distinct_m_count += 1
         else:
             exp = Fraction(0)
         if val != exp:
             raise AssertionError(f"{name}: word mismatch on {w}: {val} != {exp}")
+    if distinct_m_count != ff_m:
+        raise AssertionError(f"{name}: distinct-{m_deg}-letter word count {distinct_m_count} != {ff_m}")
     if poly[()] != lam_q:
         raise AssertionError(f"{name}: constant term mismatch")
     if poly[tuple(range(m_deg))] != target_coeff:
