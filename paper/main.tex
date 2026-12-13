@@ -387,8 +387,8 @@ and set $Z_r := \frac{1}{5} H_r$. Our verifier checks in exact rational arithmet
 \item all seven full $31 \times 31$ symmetric rational matrices $G, Z_B, H_0, \dots, H_4$ pass exact rational $LDL^T$ factorization with strictly positive pivots ($\min \text{pivot}(Z_B) \approx 1.44 \times 10^{-4}$, $\min \text{pivot}(Z_r) \approx 5.37 \times 10^{-5}$).
 \end{enumerate}
 
-\paragraph{Proof of Theorem~\ref{thm:m5-lower}(b)(i) (Weak duality).}
-For any (not necessarily symmetric) $Y_B, Y_0, \dots, Y_4 \in \cS_+^{31}$ satisfying
+\paragraph{Proof of (b)(i) (Weak duality).}
+For any (not necessarily symmetric) matrices $Y_B, Y_0, \dots, Y_4 \in \cS_+^{31}$ satisfying
 \[
 \lambda \cdot 1 + \Etilde_{5,5} \;=\; \Tr(\beta^* B \beta Y_B) + \frac{1}{5}\sum_{r=0}^4 \Tr(\beta^* X_r \beta Y_r),
 \]
@@ -398,7 +398,7 @@ applying $L$ yields
 \]
 so $\lambda \ge \frac{7444}{6193} = 1.20200226\ldots > \frac{6}{5} > 1$ (formalized as \code{farkas_weak_duality}).
 
-\paragraph{Proof of Theorem~\ref{thm:m5-lower}(b)(ii) (Explicit $31 \times 31$ truncated GNS matrix counterexample).}
+\paragraph{Proof of (b)(ii) (Explicit $31 \times 31$ truncated GNS matrix counterexample).}
 Because $G \succ 0$, its unique symmetric positive definite square root $G^{1/2} \in \cS_{++}^{31}$ is invertible. Define the five explicit $31 \times 31$ real symmetric matrices
 \[
 A_r \;:=\; G^{-1/2} H_r G^{-1/2} \qquad (r = 0,\dots,4).
