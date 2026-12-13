@@ -10,6 +10,7 @@ ZERO floats and ZERO third-party dependencies (stdlib only: ast, collections, fr
 from __future__ import annotations
 
 import ast
+import itertools
 import math
 import os
 import sys
@@ -146,8 +147,29 @@ def poly_eval_q(p: tuple[int, ...], x: Fraction) -> Fraction:
     return acc
 
 
+def assert_symmetric_poly_mat(M: list[list[tuple[int, ...]]], label: str = "matrix") -> None:
+    sz = len(M)
+    for i in range(sz):
+        if len(M[i]) != sz:
+            raise AssertionError(f"{label}: non-square matrix")
+        for j in range(i + 1, sz):
+            if poly_trim(M[i][j]) != poly_trim(M[j][i]):
+                raise AssertionError(f"{label}: asymmetric polynomial entry at ({i},{j})")
+
+
+def assert_symmetric_Q_mat(M: list[list[Fraction]], label: str = "matrix") -> None:
+    sz = len(M)
+    for i in range(sz):
+        if len(M[i]) != sz:
+            raise AssertionError(f"{label}: non-square matrix")
+        for j in range(i + 1, sz):
+            if M[i][j] != M[j][i]:
+                raise AssertionError(f"{label}: asymmetric rational entry at ({i},{j})")
+
+
 def bareiss_leading_minors_Z(M: list[list[tuple[int, ...]]]) -> list[tuple[int, ...]]:
     """Fraction-free Bareiss algorithm over Z[n]: returns leading principal minors Delta_1..Delta_k."""
+    assert_symmetric_poly_mat(M, "bareiss_input")
     sz = len(M)
     A = [[M[i][j] for j in range(sz)] for i in range(sz)]
     prev_piv = (1,)
@@ -246,6 +268,7 @@ def clear_matrix_denom_Z(raw_mat: list[list[tuple[tuple[int, ...], tuple[int, ..
 # 2. Exact LDL^T over Q (Fixed-n Matrices)
 # ============================================================================
 def exact_ldlt_Q(M: list[list[Fraction]]) -> tuple[list[Fraction], bool]:
+    assert_symmetric_Q_mat(M, "ldlt_input")
     sz = len(M)
     A = [[M[i][j] for j in range(sz)] for i in range(sz)]
     L = [[Fraction(1 if i == j else 0) for j in range(sz)] for i in range(sz)]
@@ -524,15 +547,286 @@ def eval_all_76_orbits_at_n(V: dict[str, list[list[Fraction]]], n_val: int) -> d
     return acc
 
 
+def poly_pow(p: tuple[int, ...], k: int) -> tuple[int, ...]:
+    acc = (1,)
+    for _ in range(k):
+        acc = poly_mul(acc, p)
+    return acc
+
+
+def ff_poly(base: tuple[int, ...], k: int) -> tuple[int, ...]:
+    acc = (1,)
+    for j in range(k):
+        acc = poly_mul(acc, poly_sub(base, (j,)))
+    return acc
+
+
+def unscale_blocks_Z(blocks_raw: dict, Q_all: tuple[int, ...], is_upper: bool) -> dict[str, list[list[tuple[int, ...]]]]:
+    """Return exact integer polynomial matrices V_num[b] = n^4 * Q_all(n) * V_b(n) in Z[n]."""
+    P_n = (0, 1)
+    # Denom powers of n in r_b: e.g. 1 -> 0, 1/n -> 1, 1/n^2 -> 2
+    slot_p = {
+        "Bt": [0, 0, 1, 0],
+        "Bs": [0, 1, 0, 0],
+        "Bsym": [1],
+        "Balt": [1],
+        "At": [0, 1, 2, 0, 1, 1, 1, 0],
+        "As": [0, 1, 1, 1, 0, 0],
+        "Asym": [1],
+        "Aalt": [1],
+    }
+
+    def clear_entry(pair: tuple[tuple[int, ...], tuple[int, ...]]) -> tuple[int, ...]:
+        num, den = poly_trim(pair[0]), poly_trim(pair[1])
+        if den[-1] < 0:
+            num = tuple(-c for c in num)
+            den = tuple(-c for c in den)
+        return poly_mul(num, poly_div_exact_Z(Q_all, den))
+
+    V_num: dict[str, list[list[tuple[int, ...]]]] = {}
+    for bname, sz in BLOCK_SPECS:
+        if bname == "At" and is_upper:
+            U_red = [[clear_entry(e) for e in row] for row in blocks_raw["At_red"]]
+            assert_symmetric_poly_mat(U_red, "At_red")
+            p_At = slot_p["At"]
+            # Q[k][k-1] = n^{-p_At[k]}, Q[0][k-1] = -n^{-p_At[k]} -> scale Q by n^2: Q2[i][a] in Z[n]
+            Q2 = [[(0,)] * 7 for _ in range(8)]
+            for k in range(1, 8):
+                pw = poly_pow(P_n, 2 - p_At[k])
+                Q2[k][k - 1] = pw
+                Q2[0][k - 1] = poly_scale(pw, -1)
+            At = [[(0,)] * 8 for _ in range(8)]
+            for i in range(8):
+                for j in range(8):
+                    s = (0,)
+                    for a in range(7):
+                        if Q2[i][a] == (0,):
+                            continue
+                        for b in range(7):
+                            if Q2[j][b] == (0,):
+                                continue
+                            s = poly_add(s, poly_mul(poly_mul(Q2[i][a], U_red[a][b]), Q2[j][b]))
+                    At[i][j] = s
+            V_num["At"] = At
+        else:
+            Ub = [[clear_entry(e) for e in row] for row in blocks_raw[bname]]
+            assert_symmetric_poly_mat(Ub, bname)
+            pb = slot_p[bname]
+            pref_p = 1 if bname in ("Bs", "As") else 0
+            V_num[bname] = [
+                [poly_mul(poly_pow(P_n, 4 - pref_p - pb[i] - pb[j]), Ub[i][j]) for j in range(sz)]
+                for i in range(sz)
+            ]
+    return V_num
+
+
+def eval_all_76_orbits_symbolic_Z(
+    V_num: dict[str, list[list[tuple[int, ...]]]],
+) -> tuple[tuple[int, ...], dict[tuple[int, ...], tuple[int, ...]]]:
+    """Direct exact symbolic Z[n] evaluation of all 76 S_n word orbits.
+
+    Returns (D_tot, acc) where D_tot(n) = 2 n^7 (n-1)^2 (n-2)^2 (n-3) and
+    acc[o] = D_tot(n) * Q_all(n) * (coefficient of orbit o) in Z[n].
+    Zero interpolation is used!
+    """
+    P_n = (0, 1)
+    P_nm1 = (-1, 1)
+    P_nm2 = (-2, 1)
+    P_nm3 = (-3, 1)
+    # D_proj = 2 * n^2 * (n-1)^2 * (n-2)^2 * (n-3) clears every projector denominator in YB and Y0
+    D_proj = poly_scale(
+        poly_mul(poly_mul(poly_pow(P_n, 2), poly_pow(P_nm1, 2)), poly_mul(poly_pow(P_nm2, 2), P_nm3)),
+        2,
+    )
+    D_tot = poly_mul(poly_pow(P_n, 5), D_proj)  # n^5 * D_proj = 2 n^7 (n-1)^2 (n-2)^2 (n-3)
+
+    def scale_by_Dproj(num_p: tuple[int, ...], den_p: tuple[int, ...]) -> tuple[int, ...]:
+        return poly_mul(num_p, poly_div_exact_Z(D_proj, den_p))
+
+    def YB_poly(w1, w2) -> tuple[int, ...]:
+        def kind(w):
+            if len(w) == 0: return ("s", 0, None)
+            if len(w) == 1: return ("v", 0, w[0])
+            if w[0] == w[1]: return ("v", 1, w[0])
+            return ("m", 0, w)
+        k1, c1, v1 = kind(w1)
+        k2, c2, v2 = kind(w2)
+
+        def tc_den(k, c):
+            if k == "s": return (0, (1,))
+            if k == "v" and c == 0: return (1, P_n)
+            if k == "v" and c == 1: return (2, P_n)
+            return (3, poly_mul(P_n, P_nm1))
+
+        t1, d1 = tc_den(k1, c1)
+        t2, d2 = tc_den(k2, c2)
+        val = poly_mul(scale_by_Dproj((1,), poly_mul(d1, d2)), V_num["Bt"][t1][t2])
+
+        def st(k, c, v):
+            if k == "s": return []
+            if k == "v": return [(c, [(v, 1)], (1,))]
+            i, j = v
+            return [(2, [(i, 1), (j, 1)], P_nm1), (3, [(i, 1), (j, -1)], P_nm1)]
+
+        for s1, l1, dd1 in st(k1, c1, v1):
+            for s2, l2, dd2 in st(k2, c2, v2):
+                # ip = sum_{i,j} ci cj (n * delta(i,j) - 1) / (n^2 * dd1 * dd2)
+                c_n = 0
+                c_1 = 0
+                for i, ci in l1:
+                    for j, cj in l2:
+                        if i == j:
+                            c_n += ci * cj
+                        c_1 -= ci * cj
+                ip_num = poly_trim((c_1, c_n))
+                ip_den = poly_mul(poly_pow(P_n, 2), poly_mul(dd1, dd2))
+                val = poly_add(val, poly_mul(scale_by_Dproj(ip_num, ip_den), V_num["Bs"][s1][s2]))
+
+        if k1 == "m" and k2 == "m":
+            i, j = v1
+            k, l = v2
+            # ps_tot = (d_ik d_jl + d_il d_jk) / 2
+            a_tot = (1 if (i == k and j == l) else 0) + (1 if (i == l and j == k) else 0)
+            # ps_std = (s_deg - 4/n) / (2(n-2)) = (n*s_deg - 4) / (2 n (n-2))
+            s_deg = (1 if i == k else 0) + (1 if i == l else 0) + (1 if j == k else 0) + (1 if j == l else 0)
+            # (ps_tot - 1/(n(n-1)) - ps_std) / (n(n-1)):
+            # over denom 2 n^2 (n-1)^2 (n-2):
+            #   a_tot * n (n-1) (n-2) - 2 (n-2) - (n*s_deg - 4) * (n-1)
+            t_tot = poly_scale(poly_mul(poly_mul(P_n, P_nm1), P_nm2), a_tot)
+            t_triv = poly_scale(P_nm2, 2)
+            t_std = poly_mul(poly_trim((-4, s_deg)), P_nm1)
+            ps_num = poly_sub(poly_sub(t_tot, t_triv), t_std)
+            ps_den = poly_scale(poly_mul(poly_mul(poly_pow(P_n, 2), poly_pow(P_nm1, 2)), P_nm2), 2)
+            val = poly_add(val, poly_mul(scale_by_Dproj(ps_num, ps_den), V_num["Bsym"][0][0]))
+
+            # pk_tot = (d_ik d_jl - d_il d_jk) / 2
+            b_tot = (1 if (i == k and j == l) else 0) - (1 if (i == l and j == k) else 0)
+            s_alt = (1 if i == k else 0) - (1 if i == l else 0) - (1 if j == k else 0) + (1 if j == l else 0)
+            # (pk_tot - s_alt/(2n)) / (n(n-1)) = (b_tot * n - s_alt) / (2 n^2 (n-1))
+            pk_num = poly_trim((-s_alt, b_tot))
+            pk_den = poly_scale(poly_mul(poly_pow(P_n, 2), P_nm1), 2)
+            val = poly_add(val, poly_mul(scale_by_Dproj(pk_num, pk_den), V_num["Balt"][0][0]))
+        return val
+
+    def Y0_poly(w1, w2) -> tuple[int, ...]:
+        def kind(w):
+            if len(w) == 0: return ("s", 0, None)
+            if len(w) == 1: return ("s", 1, None) if w[0] == 0 else ("v", 0, w[0])
+            a, b = w
+            if a == 0 and b == 0: return ("s", 2, None)
+            if a == 0 and b > 0: return ("v", 2, b)
+            if a > 0 and b == 0: return ("v", 3, a)
+            if a == b: return ("v", 1, a)
+            return ("m", 0, (a, b))
+        k1, c1, v1 = kind(w1)
+        k2, c2, v2 = kind(w2)
+
+        def tc_den(k, c):
+            if k == "s": return (c, (1,))
+            if k == "v": return (3 + c, P_nm1)
+            return (7, poly_mul(P_nm1, P_nm2))
+
+        t1, d1 = tc_den(k1, c1)
+        t2, d2 = tc_den(k2, c2)
+        val = poly_mul(scale_by_Dproj((1,), poly_mul(d1, d2)), V_num["At"][t1][t2])
+
+        def st(k, c, v):
+            if k == "s": return []
+            if k == "v": return [(c, [(v, 1)], (1,))]
+            i, j = v
+            return [(4, [(i, 1), (j, 1)], P_nm2), (5, [(i, 1), (j, -1)], P_nm2)]
+
+        for s1, l1, dd1 in st(k1, c1, v1):
+            for s2, l2, dd2 in st(k2, c2, v2):
+                # ip = sum_{i,j} ci cj (M * delta(i,j) - 1) / (M^2 * dd1 * dd2), M = n-1
+                c_m = 0
+                c_1 = 0
+                for i, ci in l1:
+                    for j, cj in l2:
+                        if i == j:
+                            c_m += ci * cj
+                        c_1 -= ci * cj
+                ip_num = poly_add(poly_scale(P_nm1, c_m), (c_1,))
+                ip_den = poly_mul(poly_pow(P_nm1, 2), poly_mul(dd1, dd2))
+                val = poly_add(val, poly_mul(scale_by_Dproj(ip_num, ip_den), V_num["As"][s1][s2]))
+
+        if k1 == "m" and k2 == "m":
+            i, j = v1
+            k, l = v2
+            a_tot = (1 if (i == k and j == l) else 0) + (1 if (i == l and j == k) else 0)
+            s_deg = (1 if i == k else 0) + (1 if i == l else 0) + (1 if j == k else 0) + (1 if j == l else 0)
+            # M = n-1, M-1 = n-2, M-2 = n-3
+            t_tot = poly_scale(poly_mul(poly_mul(P_nm1, P_nm2), P_nm3), a_tot)
+            t_triv = poly_scale(P_nm3, 2)
+            t_std = poly_mul(poly_add(poly_scale(P_nm1, s_deg), (-4,)), P_nm2)
+            ps_num = poly_sub(poly_sub(t_tot, t_triv), t_std)
+            ps_den = poly_scale(poly_mul(poly_mul(poly_pow(P_nm1, 2), poly_pow(P_nm2, 2)), P_nm3), 2)
+            val = poly_add(val, poly_mul(scale_by_Dproj(ps_num, ps_den), V_num["Asym"][0][0]))
+
+            b_tot = (1 if (i == k and j == l) else 0) - (1 if (i == l and j == k) else 0)
+            s_alt = (1 if i == k else 0) - (1 if i == l else 0) - (1 if j == k else 0) + (1 if j == l else 0)
+            pk_num = poly_add(poly_scale(P_nm1, b_tot), (-s_alt,))
+            pk_den = poly_scale(poly_mul(poly_pow(P_nm1, 2), P_nm2), 2)
+            val = poly_add(val, poly_mul(scale_by_Dproj(pk_num, pk_den), V_num["Aalt"][0][0]))
+        return val
+
+    orbs = all_orbits(5)
+    acc: dict[tuple[int, ...], tuple[int, ...]] = {o: (0,) for o in orbs}
+    for w1 in [(), (0,), (0, 0), (0, 1)]:
+        m1 = max(w1) + 1 if w1 else 0
+        w2s = [()]
+        for a in range(m1 + 1):
+            w2s.append((a,))
+            for b in range(max(m1, a + 1) + 1):
+                w2s.append((a, b))
+        for w2 in w2s:
+            seq = w1 + w2
+            if canon(seq) == seq:
+                d = max(seq) + 1 if seq else 0
+                o = canon(w1[::-1] + w2)
+                term = poly_mul(poly_mul(P_n, ff_poly(P_n, d)), YB_poly(w1, w2))
+                acc[o] = poly_add(acc[o], term)
+    for w1 in [(), (0,), (0, 0), (0, 1)]:
+        m1 = max(w1) + 1 if w1 else 0
+        for r in range(m1 + 1):
+            mr = max(m1, r + 1)
+            w2s = [()]
+            for a in range(mr + 1):
+                w2s.append((a,))
+                for b in range(max(mr, a + 1) + 1):
+                    w2s.append((a, b))
+            for w2 in w2s:
+                seq = w1 + (r,) + w2
+                if canon(seq) == seq:
+                    d = max(seq) + 1 if seq else 0
+                    o = canon(w1[::-1] + (r,) + w2)
+                    term = poly_mul(ff_poly(P_n, d), YB_poly(w1, w2))
+                    acc[o] = poly_sub(acc[o], term)
+    for w1 in [(), (0,), (1,), (0, 0), (0, 1), (1, 0), (1, 1), (1, 2)]:
+        m1 = max([x for x in w1 if x > 0], default=0)
+        w2s = [()]
+        for a in range(0, m1 + 2):
+            w2s.append((a,))
+            for b in range(0, max(m1, a) + 2):
+                w2s.append((a, b))
+        for w2 in w2s:
+            seq = w1 + w2
+            if canon_fix0(seq) == seq:
+                d_other = max([x for x in seq if x > 0], default=0)
+                o = canon(w1[::-1] + (0,) + w2)
+                term = poly_mul(poly_mul(P_n, ff_poly(P_nm1, d_other)), Y0_poly(w1, w2))
+                acc[o] = poly_add(acc[o], term)
+    return D_tot, acc
+
+
 def verify_all_n_cert(name: str, cert: dict) -> dict:
-    """100% rigorous proof over Q(n) for an infinite-family certificate:
-    1. Clear common positive denominator Q_b(n) > 0 on each of the 8 Gram blocks and run
-       exact fraction-free Bareiss leading principal minors in Z[n]; certify EVERY minor > 0
-       for ALL real n >= n0 via all-nonnegative shifted coefficients in u = n - n0 >= 0!
-    2. Compute a rigorous upper bound D_total on the degree of the cleared-denominator numerator
-       of every orbit equation over Q(n), and verify ALL 76 orbit equations vanish identically
-       at D_total + 1 distinct integers n >= n0 (which by the Fundamental Theorem of Algebra
-       proves exact polynomial identity over Q(n)!!)."""
+    """100% direct symbolic proof over Q(n) for an infinite-family certificate:
+    1. Clear common positive denominator Q_b(n) > 0 on each of the 8 symmetric Gram blocks,
+       assert exact matrix symmetry, and run exact fraction-free Bareiss leading principal minors
+       in Z[n]; certify EVERY minor > 0 for ALL real n >= n0 via nonnegative shifted coefficients.
+    2. Clear global common denominator Q_all(n) and projector denominator D_tot(n) = 2 n^7 (n-1)^2
+       (n-2)^2 (n-3), and verify ALL 76 S_n word-orbit equations SYMBOLICALLY IDENTICAL TO 0 in Z[n]
+       (zero interpolation required!)."""
     n0 = cert["n0"]
     m_deg = cert["m"]
     sgn = cert["sgn"]
@@ -546,18 +840,10 @@ def verify_all_n_cert(name: str, cert: dict) -> dict:
 
     # 1. Exact Bareiss Sylvester positivity over Z[n] for ALL n >= n0!
     minor_count = 0
-    all_distinct_dens: set[tuple[int, ...]] = set()
-    max_num_deg = len(lam_pair[0]) - 1
     for bname, sz in specs:
         raw_mat = blocks_raw[bname]
-        for row in raw_mat:
-            for num, den in row:
-                max_num_deg = max(max_num_deg, len(num) - 1)
-                dt = poly_trim(den)
-                if dt[-1] < 0:
-                    dt = tuple(-c for c in dt)
-                all_distinct_dens.add(dt)
         _, M_Z = clear_matrix_denom_Z(raw_mat, n0)
+        assert_symmetric_poly_mat(M_Z, f"{name}:{bname}")
         minors = bareiss_leading_minors_Z(M_Z)
         if len(minors) != sz:
             raise AssertionError(f"{name}: Bareiss returned {len(minors)} != {sz} minors on {bname}")
@@ -566,34 +852,32 @@ def verify_all_n_cert(name: str, cert: dict) -> dict:
                 raise AssertionError(f"{name}: Bareiss minor {idx_m} of {bname} not certified >0 for n>={n0}")
             minor_count += 1
 
-    # 2. Compute rigorous upper bound D_total on cleared-denominator orbit numerator degree!
-    # Every block entry has denom dividing lcm(all_distinct_dens); let's compute the exact
-    # degree of the common denominator across all blocks + lam + weight denominators (n^6 (n-1)^4 (n-2) (n-3)):
-    # Conservative rigorous bound: sum of degrees of distinct primitive non-linear factors + max powers of n, n-1, n-2, n-3 + 16!
-    all_raw_flat = [[(p, d) for p, d in [lam_pair]]]
+    # 2. Direct symbolic Z[n] verification of all 76 orbit equations (ZERO interpolation!)
+    all_raw_flat = [lam_pair]
     for bname, _ in specs:
         for row in blocks_raw[bname]:
-            all_raw_flat[0].extend(row)
-    Q_all, _ = clear_matrix_denom_Z([all_raw_flat[0]], n0)
-    # Orbit weights multiply by ff(n, 5) / (n^6 (n-1)^4 (n-2) (n-3)) -> numerator deg shift <= 5, denom deg <= 12
-    deg_bound = (len(Q_all) - 1) + max_num_deg + 20
+            all_raw_flat.extend(row)
+    Q_all, _ = clear_matrix_denom_Z([all_raw_flat], n0)
+    lam_num, lam_den = poly_trim(lam_pair[0]), poly_trim(lam_pair[1])
+    if lam_den[-1] < 0:
+        lam_num = tuple(-c for c in lam_num)
+        lam_den = tuple(-c for c in lam_den)
+    lam_tilde = poly_mul(lam_num, poly_div_exact_Z(Q_all, lam_den))
 
+    V_num = unscale_blocks_Z(blocks_raw, Q_all, is_upper)
+    D_tot, acc_poly = eval_all_76_orbits_symbolic_Z(V_num)
     target_orb = tuple(range(m_deg))
-    n_checks = deg_bound + 2
-    for offset in range(n_checks):
-        nv = n0 + offset
-        V = unscale_blocks_Q(blocks_raw, nv, is_upper, is_poly=True)
-        acc = eval_all_76_orbits_at_n(V, nv)
-        lam_v = eval_rat_pair(lam_pair, nv)
-        for o, val in acc.items():
-            if o == ():
-                exp = lam_v
-            elif o == target_orb:
-                exp = Fraction(sgn)
-            else:
-                exp = Fraction(0)
-            if val != exp:
-                raise AssertionError(f"{name}: orbit mismatch at n={nv}, orbit={o}: {val} != {exp}")
+    exp_const = poly_mul(D_tot, lam_tilde)
+    exp_target = poly_scale(poly_mul(D_tot, Q_all), sgn)
+    for o, p_val in acc_poly.items():
+        if o == ():
+            exp = exp_const
+        elif o == target_orb:
+            exp = exp_target
+        else:
+            exp = (0,)
+        if poly_trim(p_val) != poly_trim(exp):
+            raise AssertionError(f"{name}: symbolic Z[n] orbit mismatch on {o}")
 
     return {
         "name": name,
@@ -601,8 +885,7 @@ def verify_all_n_cert(name: str, cert: dict) -> dict:
         "m": m_deg,
         "minors_verified": minor_count,
         "orbits_verified": 76,
-        "deg_bound": deg_bound,
-        "interpolation_points_verified": n_checks,
+        "symbolic_Z_verified": True,
     }
 
 
@@ -759,8 +1042,8 @@ def verify_concrete_brute_force(name: str, blocks_raw: dict, n_val: int, m_deg: 
 # ============================================================================
 # 5. Unsymmetrized (m=5, n=5) Full 31x31 Farkas Dual Refutation Verifier
 # ============================================================================
-def verify_farkas_m5_n5() -> dict:
-    fc = CERTS["m5_n5_farkas"]
+def verify_farkas_m5_n5(farkas_cert: dict | None = None) -> dict:
+    fc = CERTS["m5_n5_farkas"] if farkas_cert is None else farkas_cert
     rep_orbs = fc["rep_orbs"]
     y_q = [Fraction(p, q) for p, q in fc["y"]]
     y_map: dict[tuple[int, ...], Fraction] = {}
@@ -794,6 +1077,86 @@ def verify_farkas_m5_n5() -> dict:
         _, ok_Zr = exact_ldlt_Q(Zr)
         assert ok_Zr, f"Farkas full 31x31 Z_{r_idx} failed exact LDL^T"
     return {"bound": str(bound), "W": W, "matrices_verified": 6}
+
+
+def _mat_inv_Q(A: list[list[Fraction]]) -> list[list[Fraction]]:
+    m = len(A)
+    aug = [list(A[i]) + [Fraction(1 if i == j else 0) for j in range(m)] for i in range(m)]
+    for col in range(m):
+        piv = next((r for r in range(col, m) if aug[r][col] != 0), -1)
+        if piv < 0:
+            raise AssertionError("Singular matrix in exact Q inversion")
+        aug[col], aug[piv] = aug[piv], aug[col]
+        f = aug[col][col]
+        aug[col] = [x / f for x in aug[col]]
+        for r in range(m):
+            if r != col and aug[r][col] != 0:
+                c = aug[r][col]
+                aug[r] = [aug[r][j] - c * aug[col][j] for j in range(2 * m)]
+    return [row[m:] for row in aug]
+
+
+def verify_gns_m5_n5_matrix_counterexample(farkas_cert: dict | None = None) -> dict:
+    """Constructive, elementary 31x31 exact-Q GNS matrix counterexample at (m=5, n=5).
+
+    With G = Z_B + (1/5) sum_r H_r = (L(w_a^rev w_b)) > 0 and H_r = (L(w_a^rev X_r w_b)) > 0,
+    the real symmetric matrices A_r = G^{-1/2} H_r G^{-1/2} satisfy A_r > 0 and
+    5 I - sum_r A_r = 5 G^{-1/2} Z_B G^{-1/2} > 0, so (A_0,...,A_4) in int(B_5).
+    Passing to the rational similarity M_r = G^{-1} H_r in Q^{31x31} (self-adjoint in the
+    G-inner product <x,y>_G = x^T G y), we verify directly over all 120 permutations of
+    {0,1,2,3,4} that e_0^T G Etilde_{5,5}(M_0,...,M_4) e_0 = -7444/6193 < -1, requiring
+    ZERO reliance on Helton-Klep-McCullough!
+    """
+    fc = CERTS["m5_n5_farkas"] if farkas_cert is None else farkas_cert
+    y_q = [Fraction(p, q) for p, q in fc["y"]]
+    y_map: dict[tuple[int, ...], Fraction] = {}
+    for o, yv in zip(fc["rep_orbs"], y_q):
+        ro = canon(o[::-1])
+        if o == ro:
+            y_map[o] = yv
+        else:
+            y_map[o] = yv / 2
+            y_map[ro] = yv / 2
+
+    def L(w: tuple[int, ...]) -> Fraction:
+        return y_map[canon(w)]
+
+    words = [()] + [(i,) for i in range(5)] + [(i, j) for i in range(5) for j in range(5)]
+    W = len(words)
+    idx = {w: i for i, w in enumerate(words)}
+    G = [[L(words[a][::-1] + words[b]) for b in range(W)] for a in range(W)]
+    Hs = [[[L(words[a][::-1] + (r,) + words[b]) for b in range(W)] for a in range(W)] for r in range(5)]
+    ZB = [[G[a][b] - sum(Hs[r][a][b] for r in range(5)) / 5 for b in range(W)] for a in range(W)]
+
+    assert G[0][0] == Fraction(1), "Unit vacuum norm <v0, v0> = L(1) = 1 failed"
+    _, ok_G = exact_ldlt_Q(G)
+    assert ok_G, "GNS Gram matrix G failed exact LDL^T"
+    _, ok_ZB = exact_ldlt_Q(ZB)
+    assert ok_ZB, "GNS slack 5I - sum A_r failed exact LDL^T"
+    for r in range(5):
+        _, ok_Hr = exact_ldlt_Q(Hs[r])
+        assert ok_Hr, f"GNS H_{r} failed exact LDL^T"
+        for w in words:
+            if len(w) <= 1:
+                jw = idx[w]
+                jrw = idx[(r,) + w]
+                for a in range(W):
+                    assert Hs[r][a][jw] == G[a][jrw], f"GNS shift identity failed at r={r}, w={w}"
+
+    Ginv = _mat_inv_Q(G)
+    Ms = [[[sum(Ginv[i][k] * Hs[r][k][j] for k in range(W)) for j in range(W)] for i in range(W)] for r in range(5)]
+
+    e0 = [Fraction(1 if i == 0 else 0) for i in range(W)]
+    total = Fraction(0)
+    for perm in itertools.permutations(range(5)):
+        v = e0
+        for r in reversed(perm):
+            Mr = Ms[r]
+            v = [sum(Mr[i][j] * v[j] for j in range(W)) for i in range(W)]
+        total += sum(G[0][j] * v[j] for j in range(W))
+    rayleigh = total / 120
+    assert rayleigh == Fraction(-7444, 6193), f"Expected -7444/6193, got {rayleigh}"
+    return {"dim": W, "permutations_checked": 120, "rayleigh": str(rayleigh)}
 
 
 # ============================================================================
@@ -852,9 +1215,8 @@ def run_all_verifications(verbose: bool = True) -> dict:
         res = verify_all_n_cert(key, CERTS[key])
         inf_results.append(res)
         if verbose:
-            print(f"[PASS] Symbolic Q(n) [{key}]: n>={res['n0']}, m={res['m']}, "
-                  f"{res['minors_verified']} Bareiss minors >0, 76/76 orbits exact "
-                  f"({res['interpolation_points_verified']} points > deg {res['deg_bound']})")
+            print(f"[PASS] Symbolic Z[n] [{key}]: n>={res['n0']}, m={res['m']}, "
+                  f"{res['minors_verified']} Bareiss minors >0, 76/76 orbits exact symbolically in Z[n]")
 
     bf_results = []
     for key in ["m4_n4_upper", "m4_n4_lower", "m5_n5_upper", "m5_n6_lower"]:
@@ -870,20 +1232,25 @@ def run_all_verifications(verbose: bool = True) -> dict:
 
     for key in ["m4_n5p_upper", "m4_n5p_lower", "m5_n6p_upper", "m5_n7p_lower"]:
         c = CERTS[key]
-        n0 = c["n0"]
-        lam_q = eval_rat_pair(c["lam"], n0)
-        res = verify_concrete_brute_force(
-            f"{key}@{n0}", c["blocks"], n0, c["m"], c["sgn"], lam_q, c["is_upper"], is_poly=True,
-        )
-        bf_results.append(res)
-        if verbose:
-            print(f"[PASS] Infinite-family instantiation [{key}@{n0}]: W={res['W']}x{res['W']}, "
-                  f"{res['total_words_checked']} words exact")
+        for nv in (c["n0"], c["n0"] + 1):
+            lam_q = eval_rat_pair(c["lam"], nv)
+            res = verify_concrete_brute_force(
+                f"{key}@{nv}", c["blocks"], nv, c["m"], c["sgn"], lam_q, c["is_upper"], is_poly=True,
+            )
+            bf_results.append(res)
+            if verbose:
+                print(f"[PASS] Infinite-family instantiation [{key}@{nv}]: W={res['W']}x{res['W']}, "
+                      f"{res['total_words_checked']} words exact")
 
     farkas_res = verify_farkas_m5_n5()
     if verbose:
         print(f"[PASS] Full 31x31 Farkas dual (m=5, n=5): lam2 >= {farkas_res['bound']} > 1 "
               f"({farkas_res['matrices_verified']}/6 matrices PD)")
+
+    gns_res = verify_gns_m5_n5_matrix_counterexample()
+    if verbose:
+        print(f"[PASS] Explicit 31x31 GNS matrix counterexample (m=5, n=5): "
+              f"Rayleigh = {gns_res['rayleigh']} over {gns_res['permutations_checked']} permutations")
 
     r1_res = verify_rank1_witness_m4()
     if verbose:
@@ -897,6 +1264,7 @@ def run_all_verifications(verbose: bool = True) -> dict:
         "infinite_families": inf_results,
         "brute_force": bf_results,
         "farkas": farkas_res,
+        "gns_counterexample": gns_res,
         "rank1": r1_res,
     }
 

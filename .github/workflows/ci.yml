@@ -36,10 +36,10 @@ jobs:
         working-directory: lean
         run: |
           lake build
-      - name: Audit axioms across all 21 theorems
+      - name: Audit axioms across all 22 theorems
         working-directory: lean
         run: |
           lake env lean AuditAxioms.lean | tee axioms.log
           ! grep -E "sorryAx|Lean\.ofReduceBool|Lean\.trustCompiler" axioms.log
-          test "$(grep -c '^'\''RechtRe\.' axioms.log)" -eq 21
+          test "$(grep -c '^'\''RechtRe\.' axioms.log)" -eq 22
           ! grep -En "^[[:space:]]*(axiom[[:space:]]|.*:= by sorry|.*sorry[[:space:]]*$)" RechtReCore.lean RechtReCerts.lean AuditAxioms.lean

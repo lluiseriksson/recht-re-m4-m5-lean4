@@ -5,7 +5,7 @@
   lower all n >= 6, Farkas refutation at (5,5)) Recht-Re Noncommutative AM-GM Conjecture.
 
   Zero Mathlib dependencies. Zero `sorry`. Zero `native_decide`.
-  Standard axioms only (subset of `{propext, Quot.sound}`).
+  Standard axioms only (subset of `{propext, Classical.choice, Quot.sound}`).
 -/
 
 namespace RechtRe
@@ -345,13 +345,15 @@ theorem sum_squares_zero_iff (cs : List Int)
   exact (hgen 0 cs (Int.le_refl 0) hsum).2
 
 theorem degree_four_diagonal_word_unique_split {n : Nat}
-    (a b a' b' : Fin n)
-    (heq : ([b, a] ++ [a, b] : Word n) = [b', a'] ++ [a', b']) :
-    a = a' ∧ b = b' := by
+    (a b a' b' c' d' : Fin n)
+    (heq : ([b', a'] ++ [c', d'] : Word n) = [b, a, a, b]) :
+    a' = a ∧ b' = b ∧ c' = a ∧ d' = b := by
   simp only [List.cons_append, List.nil_append] at heq
   injection heq with hb heq1
-  injection heq1 with ha _
-  exact ⟨ha, hb⟩
+  injection heq1 with ha heq2
+  injection heq2 with hc heq3
+  injection heq3 with hd _
+  exact ⟨ha, hb, hc, hd⟩
 
 /-- Consequence: any pure degree-4 SOS matching zero on all diagonal words `X_b X_a^2 X_b`
     has identically zero degree-2 homogeneous squares, hence cannot represent a nonzero
@@ -407,5 +409,23 @@ theorem rank1_witness_m4_identities (n : Int) :
     have hR : (-27) * (4 * n) * (4 * n) * (4 * n) * (4 * n) * n
             = ((-27 : Int) * 4 * 4 * 4 * 4) * (n * n * n * n * n) := by ac_rfl
     rw [hL, hR, hconst]
+
+/-! ## 7. Theorem 4b: Exact 4-Line Truncated GNS Degree-5 Matrix-Counterexample Identity -/
+
+/-- For any self-adjoint operators `A r` on an inner-product space `(H, ip)` that satisfy the
+    truncated GNS shift identities `A r e0 = e1 r` and `A q (e1 r) = e2 q r`, every degree-5
+    monomial Rayleigh expectation `<e0, A_{i1} A_{i2} A_{i3} A_{i4} A_{i5} e0>` equals the
+    exact degree-2 localizing inner product `<e2 i2 i1, A_{i3} (e2 i4 i5)>` (0 axioms!). -/
+theorem gns_degree_five_exact_identity {H R I : Type}
+    (ip : H → H → R)
+    (A : I → H → H)
+    (hSA : ∀ (r : I) (u v : H), ip u (A r v) = ip (A r u) v)
+    (e0 : H) (e1 : I → H) (e2 : I → I → H)
+    (hstep1 : ∀ r : I, A r e0 = e1 r)
+    (hstep2 : ∀ q r : I, A q (e1 r) = e2 q r)
+    (i1 i2 i3 i4 i5 : I) :
+    ip e0 (A i1 (A i2 (A i3 (A i4 (A i5 e0)))))
+      = ip (e2 i2 i1) (A i3 (e2 i4 i5)) := by
+  rw [hstep1 i5, hstep2 i4 i5, hSA i1, hstep1 i1, hSA i2, hstep2 i2 i1]
 
 end RechtRe
